@@ -6,6 +6,30 @@ type Fetch = typeof fetch;
 const validEmail = (s: string) =>
   /^[^\s<>@,;]+@[^\s<>@,;]+\.[^\s<>@,;]+$/.test(s);
 
+const escapeHtml = (value: string) => value.replace(/[&<>"']/g, (char) => ({
+  "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+})[char]!);
+
+function emailHtml(text: string, primary?: { url: string; label: string }) {
+  const urls = /https?:\/\/[^\s<>"']+/g;
+  let body = "";
+  let cursor = 0;
+  for (const match of text.matchAll(urls)) {
+    const start = match.index;
+    const raw = match[0];
+    const url = raw.replace(/[),.;!?]+$/g, "");
+    body += escapeHtml(text.slice(cursor, start));
+    body += `<a href="${escapeHtml(url)}" style="color:#28523d;text-decoration:underline">${escapeHtml(url)}</a>`;
+    body += escapeHtml(raw.slice(url.length));
+    cursor = start + raw.length;
+  }
+  body += escapeHtml(text.slice(cursor));
+  const button = primary
+    ? `<p style="margin:0 0 24px"><a href="${escapeHtml(primary.url)}" style="display:inline-block;background:#28523d;color:#ffffff;padding:12px 18px;border-radius:6px;text-decoration:none;font-weight:600">${escapeHtml(primary.label)}</a></p>`
+    : "";
+  return `<!doctype html><html><body><div style="font-family:Arial,sans-serif;line-height:1.6;color:#1f312b">${button}${body.replace(/\n/g, "<br>")}</div></body></html>`;
+}
+
 export function emailConfig(env: Env = process.env) {
   const provider = env.EMAIL_PROVIDER || "none";
   const from = env.EMAIL_FROM || "";
@@ -39,6 +63,7 @@ export async function sendPasswordResetEmail(
   if (!config.configured || !validEmail(recipient))
     throw new Error("Password reset email unavailable");
   const link = `${config.origin}/password-reset#token=${encodeURIComponent(token)}`;
+  const text = `English\n\nUse this link to set a new Seoul Scent password. It expires in 30 minutes and can only be used once. If you did not request this, you can ignore this email.\n\n${link}\n\n--------------------\n\n한국어\n\n아래 링크에서 새 비밀번호를 설정해 주세요. 링크는 30분 동안 한 번만 사용할 수 있습니다. 직접 요청하지 않았다면 이 메일을 무시해 주세요.\n\n${link}\n\nSeoul Scent`;
   await checked(
     await request("https://api.brevo.com/v3/smtp/email", {
       method: "POST",
@@ -52,7 +77,8 @@ export async function sendPasswordResetEmail(
         to: [{ email: recipient }],
         ...(config.replyTo ? { replyTo: { email: config.replyTo } } : {}),
         subject: "[Seoul Scent] Reset your password / 비밀번호 재설정",
-        textContent: `English\n\nUse this link to set a new Seoul Scent password. It expires in 30 minutes and can only be used once. If you did not request this, you can ignore this email.\n\n${link}\n\n--------------------\n\n한국어\n\n아래 링크에서 새 비밀번호를 설정해 주세요. 링크는 30분 동안 한 번만 사용할 수 있습니다. 직접 요청하지 않았다면 이 메일을 무시해 주세요.\n\n${link}\n\nSeoul Scent`,
+        textContent: text,
+        htmlContent: emailHtml(text, { url: link, label: "Reset password / 비밀번호 재설정" }),
       }),
     }),
   );
@@ -272,9 +298,11 @@ export async function deliverEmail(row: any, env: Env, request: Fetch = fetch) {
   if (!validEmail(row.recipient))
     throw new DeliveryError("invalid_recipient", true);
   const campaignMail = /^brand_campaign_(?:closed|shipping|reminder):(\d+)$/.exec(String(row.event_key));
+  const actionUrl = row.broadcast ? null :
+    new URL(campaignMail ? `/campaigns/${campaignMail[1]}` : `/applications/${row.application_id}`, config.origin).href;
   const text = row.broadcast ? row.body :
     row.body +
-    new URL(campaignMail ? `/campaigns/${campaignMail[1]}` : `/applications/${row.application_id}`, config.origin).href +
+    actionUrl +
     (campaignMail
       ? "\n\nSeoul Scent\nThis email relates to a campaign you manage. / 운영 중인 캠페인의 진행 안내입니다."
       : "\n\nSeoul Scent\nThis email relates to a campaign you applied for. / 지원한 캠페인의 진행 안내입니다.");
@@ -293,6 +321,10 @@ export async function deliverEmail(row: any, env: Env, request: Fetch = fetch) {
         ...(config.replyTo ? { replyTo: { email: config.replyTo } } : {}),
         subject: row.subject,
         textContent: text,
+        htmlContent: emailHtml(text, actionUrl ? {
+          url: actionUrl,
+          label: campaignMail ? "Review campaign / 캠페인 확인하기" : "Open My Campaigns / 내 캠페인 열기",
+        } : undefined),
       }),
     }),
   );

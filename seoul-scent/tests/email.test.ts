@@ -208,7 +208,8 @@ test("Brevo receives bilingual text, authenticated URL, reply-to and no shipping
       body.textContent,
       /https:\/\/seoul-scent.onrender.com\/applications\/1/,
     );
-    assert.equal(body.htmlContent, undefined);
+    assert.match(body.htmlContent, /href="https:\/\/seoul-scent\.onrender\.com\/applications\/1"/);
+    assert.match(body.htmlContent, /Open My Campaigns \/ 내 캠페인 열기/);
     return Response.json({ messageId: "accepted-1" }, { status: 201 });
   }) as typeof fetch;
   const worker = emailWorker(db, env, request);
@@ -265,16 +266,18 @@ test("scheduled broadcast waits for its time, counts toward the daily cap, and s
   try {
     const insert = db.prepare(`INSERT INTO broadcast_email_outbox(user_id,event_key,recipient,subject,body,next_attempt,created_at)
       VALUES(?,?,?,?,?,?,?)`);
-    insert.run(2, "november-2026-invitation:2", "creator@example.com", "Invitation", "Campaigns: https://example.com/campaigns", 2000, 1000);
-    const sent: string[] = [];
+    insert.run(2, "november-2026-invitation:2", "creator@example.com", "Invitation", "Campaigns: https://example.com/campaigns?x=1&y=2\n<script>alert(1)</script>", 2000, 1000);
+    const sent: { textContent: string; htmlContent: string }[] = [];
     const worker = emailWorker(db, { ...env, EMAIL_DAILY_LIMIT: "1" }, (async (_url, options) => {
-      sent.push(JSON.parse(String(options?.body)).textContent);
+      sent.push(JSON.parse(String(options?.body)));
       return Response.json({ messageId: "accepted" }, { status: 201 });
     }) as typeof fetch);
     await worker(1999);
     assert.equal(sent.length, 0);
     await worker(2000);
-    assert.deepEqual(sent, ["Campaigns: https://example.com/campaigns"]);
+    assert.equal(sent[0].textContent, "Campaigns: https://example.com/campaigns?x=1&y=2\n<script>alert(1)</script>");
+    assert.match(sent[0].htmlContent, /href="https:\/\/example\.com\/campaigns\?x=1&amp;y=2"/);
+    assert.match(sent[0].htmlContent, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
     assert.equal((db.prepare("SELECT status FROM broadcast_email_outbox WHERE user_id=2").get() as any).status, "sent");
     insert.run(2, "november-2026-invitation:retry", "creator@example.com", "Invitation", "Second", 2001, 1000);
     await worker(2001);
