@@ -12,22 +12,26 @@ const escapeHtml = (value: string) => value.replace(/[&<>"']/g, (char) => ({
 
 function emailHtml(text: string, primary?: { url: string; label: string }) {
   const urls = /https?:\/\/[^\s<>"']+/g;
-  let body = "";
-  let cursor = 0;
-  for (const match of text.matchAll(urls)) {
-    const start = match.index;
-    const raw = match[0];
-    const url = raw.replace(/[),.;!?]+$/g, "");
-    body += escapeHtml(text.slice(cursor, start));
-    body += `<a href="${escapeHtml(url)}" style="color:#28523d;text-decoration:underline">${escapeHtml(url)}</a>`;
-    body += escapeHtml(raw.slice(url.length));
-    cursor = start + raw.length;
-  }
-  body += escapeHtml(text.slice(cursor));
+  const render = (value: string) => {
+    let html = "";
+    let cursor = 0;
+    for (const match of value.matchAll(urls)) {
+      const start = match.index;
+      const raw = match[0];
+      const url = raw.replace(/[),.;!?]+$/g, "");
+      html += escapeHtml(value.slice(cursor, start));
+      html += `<a href="${escapeHtml(url)}" style="color:#28523d;text-decoration:underline">${escapeHtml(url)}</a>`;
+      html += escapeHtml(raw.slice(url.length));
+      cursor = start + raw.length;
+    }
+    return (html + escapeHtml(value.slice(cursor))).replace(/\n/g, "<br>");
+  };
+  const footer = primary ? text.lastIndexOf("\n\nSeoul Scent") : -1;
+  const message = footer < 0 ? text : text.slice(0, footer);
   const button = primary
-    ? `<p style="margin:0 0 24px"><a href="${escapeHtml(primary.url)}" style="display:inline-block;background:#28523d;color:#ffffff;padding:12px 18px;border-radius:6px;text-decoration:none;font-weight:600">${escapeHtml(primary.label)}</a></p>`
+    ? `<p style="margin:24px 0"><a href="${escapeHtml(primary.url)}" style="display:inline-block;background:#28523d;color:#ffffff;padding:12px 18px;border-radius:6px;text-decoration:none;font-weight:600">${escapeHtml(primary.label)}</a></p>`
     : "";
-  return `<!doctype html><html><body><div style="font-family:Arial,sans-serif;line-height:1.6;color:#1f312b">${button}${body.replace(/\n/g, "<br>")}</div></body></html>`;
+  return `<!doctype html><html><body><div style="font-family:Arial,sans-serif;line-height:1.6;color:#1f312b">${render(message)}${button}${footer < 0 ? "" : render(text.slice(footer))}</div></body></html>`;
 }
 
 export function emailConfig(env: Env = process.env) {

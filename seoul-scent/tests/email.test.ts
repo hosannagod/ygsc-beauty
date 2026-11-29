@@ -210,6 +210,8 @@ test("Brevo receives bilingual text, authenticated URL, reply-to and no shipping
     );
     assert.match(body.htmlContent, /href="https:\/\/seoul-scent\.onrender\.com\/applications\/1"/);
     assert.match(body.htmlContent, /Open My Campaigns \/ 내 캠페인 열기/);
+    assert.ok(body.htmlContent.indexOf("Open My Campaigns") > body.htmlContent.indexOf("기존에 배송지를"));
+    assert.ok(body.htmlContent.indexOf("Open My Campaigns") < body.htmlContent.lastIndexOf("Seoul Scent"));
     return Response.json({ messageId: "accepted-1" }, { status: 201 });
   }) as typeof fetch;
   const worker = emailWorker(db, env, request);
