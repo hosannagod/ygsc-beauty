@@ -316,6 +316,12 @@ export async function deliverEmail(row: any, env: Env, request: Fetch = fetch) {
     (campaignMail
       ? "\n\nSeoul Scent\nThis email relates to a campaign you manage. / 운영 중인 캠페인의 진행 안내입니다."
       : "\n\nSeoul Scent\nThis email relates to a campaign you applied for. / 지원한 캠페인의 진행 안내입니다.");
+  const campaignsUrl = new URL("/campaigns", config.origin).href;
+  const campaignBroadcast = row.broadcast && row.body.split(/\r?\n/).some((line: string) => line.trim() === campaignsUrl);
+  const primary = actionUrl ? {
+    url: actionUrl,
+    label: campaignMail ? "Review campaign / 캠페인 확인하기" : "Open My Campaigns / 내 캠페인 열기",
+  } : campaignBroadcast ? { url: campaignsUrl, label: "Explore campaigns / 캠페인 보기" } : undefined;
   const signal = AbortSignal.timeout(20_000);
   const response = await checked(
     await request("https://api.brevo.com/v3/smtp/email", {
@@ -331,10 +337,7 @@ export async function deliverEmail(row: any, env: Env, request: Fetch = fetch) {
         ...(config.replyTo ? { replyTo: { email: config.replyTo } } : {}),
         subject: row.subject,
         textContent: text,
-        htmlContent: emailHtml(text, actionUrl ? {
-          url: actionUrl,
-          label: campaignMail ? "Review campaign / 캠페인 확인하기" : "Open My Campaigns / 내 캠페인 열기",
-        } : undefined),
+        htmlContent: emailHtml(text, primary),
       }),
     }),
   );

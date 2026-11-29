@@ -294,6 +294,23 @@ test("scheduled broadcast waits for its time, counts toward the daily cap, and s
     assert.equal(sent.length, 1);
   } finally { db.close(); }
 });
+test("campaign broadcast shows one clickable button with a plain-text URL fallback", async () => {
+  const db = fixture();
+  try {
+    const url = "https://seoul-scent.onrender.com/campaigns";
+    db.prepare(`INSERT INTO broadcast_email_outbox(user_id,event_key,recipient,subject,body,next_attempt,created_at)
+      VALUES(2,'targeted:campaign-preview:2','creator@example.com','New campaigns',?,1000,1000)`)
+      .run(`New campaigns are open.\n\n${url}`);
+    let message: any;
+    await emailWorker(db, env, (async (_url, options) => {
+      message = JSON.parse(String(options?.body));
+      return Response.json({ messageId: "accepted" }, { status: 201 });
+    }) as typeof fetch)(1000);
+    assert.equal(message.textContent.split(url).length, 2);
+    assert.equal(message.htmlContent.split(url).length, 2);
+    assert.match(message.htmlContent, /Explore campaigns \/ 캠페인 보기/);
+  } finally { db.close(); }
+});
 test("permanent provider errors stop retries and abandoned sending claims recover after restart", async () => {
   const db = fixture();
   queueSelectionEmail(db, 1, env, 1000);
