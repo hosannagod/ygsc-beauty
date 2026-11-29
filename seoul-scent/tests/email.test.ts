@@ -112,17 +112,20 @@ test("brand receives one selection notice and one shipping summary per campaign"
     assert.ok(rows.every(row => row.recipient === 'brand@example.com'));
     assert.match(rows[1].body, /배송 가능한 확인 완료자는 1명/);
     assert.ok(!rows[1].body.includes('Test shipping address'));
-    const sent: string[] = [];
+    const sent: { textContent: string; htmlContent: string }[] = [];
     const worker = emailWorker(db, env, (async (_url, options) => {
       const message = JSON.parse(String(options?.body));
-      sent.push(message.textContent);
+      sent.push(message);
       return Response.json({ messageId: `accepted-${sent.length}` }, { status: 201 });
     }) as typeof fetch);
     await worker(start + 259200000);
     await worker(start + 259200000 + 1);
     await worker(start + 259200000 + 2);
     assert.equal(sent.length, 2);
-    assert.ok(sent.every(body => body.includes('https://seoul-scent.onrender.com/campaigns/1')));
+    assert.ok(sent.every(body => body.textContent.includes('https://seoul-scent.onrender.com/campaigns/1')));
+    assert.ok(sent.every(body => body.htmlContent.includes('Review campaign / 캠페인 확인하기')));
+    assert.ok(sent.every(body => !body.htmlContent.includes('캠페인 관리:')));
+    assert.ok(sent.every(body => body.htmlContent.split('https://seoul-scent.onrender.com/campaigns/1').length === 2));
   } finally {
     db.close();
   }
@@ -210,6 +213,7 @@ test("Brevo receives bilingual text, authenticated URL, reply-to and no shipping
     );
     assert.match(body.htmlContent, /href="https:\/\/seoul-scent\.onrender\.com\/applications\/1"/);
     assert.match(body.htmlContent, /Open My Campaigns \/ 내 캠페인 열기/);
+    assert.equal(body.htmlContent.split("https://seoul-scent.onrender.com/applications/1").length, 2);
     assert.ok(body.htmlContent.indexOf("Open My Campaigns") > body.htmlContent.indexOf("기존에 배송지를"));
     assert.ok(body.htmlContent.indexOf("Open My Campaigns") < body.htmlContent.lastIndexOf("Seoul Scent"));
     return Response.json({ messageId: "accepted-1" }, { status: 201 });

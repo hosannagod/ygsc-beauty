@@ -11,6 +11,12 @@ const escapeHtml = (value: string) => value.replace(/[&<>"']/g, (char) => ({
 })[char]!);
 
 function emailHtml(text: string, primary?: { url: string; label: string }) {
+  const visibleText = primary
+    ? text.split("\n").filter((line) => {
+        const value = line.trim();
+        return value !== primary.url && value !== `캠페인 관리: ${primary.url}`;
+      }).join("\n").replace(/\n{3,}/g, "\n\n")
+    : text;
   const urls = /https?:\/\/[^\s<>"']+/g;
   const render = (value: string) => {
     let html = "";
@@ -26,12 +32,12 @@ function emailHtml(text: string, primary?: { url: string; label: string }) {
     }
     return (html + escapeHtml(value.slice(cursor))).replace(/\n/g, "<br>");
   };
-  const footer = primary ? text.lastIndexOf("\n\nSeoul Scent") : -1;
-  const message = footer < 0 ? text : text.slice(0, footer);
+  const footer = primary ? visibleText.lastIndexOf("\n\nSeoul Scent") : -1;
+  const message = footer < 0 ? visibleText : visibleText.slice(0, footer);
   const button = primary
     ? `<p style="margin:24px 0"><a href="${escapeHtml(primary.url)}" style="display:inline-block;background:#28523d;color:#ffffff;padding:12px 18px;border-radius:6px;text-decoration:none;font-weight:600">${escapeHtml(primary.label)}</a></p>`
     : "";
-  return `<!doctype html><html><body><div style="font-family:Arial,sans-serif;line-height:1.6;color:#1f312b">${render(message)}${button}${footer < 0 ? "" : render(text.slice(footer))}</div></body></html>`;
+  return `<!doctype html><html><body><div style="font-family:Arial,sans-serif;line-height:1.6;color:#1f312b">${render(message)}${button}${footer < 0 ? "" : render(visibleText.slice(footer))}</div></body></html>`;
 }
 
 export function emailConfig(env: Env = process.env) {
