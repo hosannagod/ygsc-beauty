@@ -321,7 +321,10 @@ export async function deliverEmail(row: any, env: Env, request: Fetch = fetch) {
   const primary = actionUrl ? {
     url: actionUrl,
     label: campaignMail ? "Review campaign / 캠페인 확인하기" : "Open My Campaigns / 내 캠페인 열기",
-  } : campaignBroadcast ? { url: campaignsUrl, label: "Explore campaigns / 캠페인 보기" } : undefined;
+  } : campaignBroadcast ? {
+    url: campaignsUrl,
+    label: /[\u3131-\u318e\uac00-\ud7a3]/.test(row.body) ? "Explore campaigns / 캠페인 보기" : "Explore campaigns",
+  } : undefined;
   const signal = AbortSignal.timeout(20_000);
   const response = await checked(
     await request("https://api.brevo.com/v3/smtp/email", {

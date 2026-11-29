@@ -308,7 +308,8 @@ test("campaign broadcast shows one clickable button with a plain-text URL fallba
     }) as typeof fetch)(1000);
     assert.equal(message.textContent.split(url).length, 2);
     assert.equal(message.htmlContent.split(url).length, 2);
-    assert.match(message.htmlContent, /Explore campaigns \/ 캠페인 보기/);
+    assert.match(message.htmlContent, />Explore campaigns<\/a>/);
+    assert.ok(!message.htmlContent.includes("캠페인 보기"));
   } finally { db.close(); }
 });
 test("permanent provider errors stop retries and abandoned sending claims recover after restart", async () => {
