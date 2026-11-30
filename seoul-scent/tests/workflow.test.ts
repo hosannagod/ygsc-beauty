@@ -124,6 +124,30 @@ async function fixture() {
   };
   return { db, app, req, create, apply, action, ids };
 }
+test("only admins can read an influencer's current shipping profile", async () => {
+  const { db, req, ids } = await fixture();
+  db.prepare(
+    `UPDATE influencer_profiles SET recipient_name=?, shipping_phone=?, postal_code=?,
+      address=?, address_detail=? WHERE user_id=?`,
+  ).run("Recipient", "01099998888", "12345", "서울시 테스트로 1", "101호", ids.influencer);
+  const path = `/admin/users/${ids.influencer}/shipping-profile`;
+  for (const key of ["influencer", "brand"])
+    assert.equal((await req(key, path)).status, 403);
+  const response = await req("admin", path);
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), {
+    name: "influencer",
+    email: "influencer@test.com",
+    phone: "01012345678",
+    recipient_name: "Recipient",
+    shipping_phone: "01099998888",
+    postal_code: "12345",
+    address: "서울시 테스트로 1",
+    address_detail: "101호",
+  });
+  assert.equal((await req("admin", `/admin/users/${ids.brand}/shipping-profile`)).status, 404);
+  db.close();
+});
 test("influencers can save an international shipping address", async () => {
   const f = await fixture();
   try {

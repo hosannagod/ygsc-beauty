@@ -3228,6 +3228,22 @@ My Campaigns: https://seoul-scent.onrender.com/applications
       return c.json({ success: true });
     }),
   );
+  app.get(
+    "/api/work/admin/users/:id/shipping-profile",
+    wrap(async (c) => {
+      role(c, "admin");
+      const profile = db
+        .prepare(
+          `SELECT u.name, u.email, u.phone, p.recipient_name, p.shipping_phone,
+                  p.postal_code, p.address, p.address_detail
+           FROM users u JOIN influencer_profiles p ON p.user_id=u.id
+           WHERE u.id=? AND u.role='influencer'`,
+        )
+        .get(id(c));
+      if (!profile) fail("인플루언서를 찾을 수 없습니다.", 404);
+      return c.json(profile);
+    }),
+  );
   app.put(
     "/api/work/admin/users/:id/profile",
     wrap(async (c) => {
