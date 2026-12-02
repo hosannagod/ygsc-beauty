@@ -17,7 +17,7 @@
     return result;
   }
   let suppliers = [], products = [], hosts = [], assignments = [];
-  let query = "", filter = new URLSearchParams(location.search).get("status") || "", secondFilter = "", brandFilter = "", sourceFilter = "", sort = "name", page = 0, hostId = 0;
+  let query = "", filter = new URLSearchParams(location.search).get("status") || "", secondFilter = "", brandFilter = "", sourceFilter = "", sort = "name", page = 0, hostId = 0, sampleView = "available";
   const selected = new Set();
   const stats = (items) => `<div class="catalog-summary">${items.map(([name,value,href])=>href
     ? `<a href="${esc(href)}" aria-label="${esc(name)} ${esc(value)} 보기"><span>${esc(name)}</span><strong>${esc(value)}</strong></a>`
@@ -67,11 +67,11 @@
   }
   function samplePage() {
     const host=hosts.find((h)=>h.id===hostId), current=assignments.filter((a)=>a.applicant_id===hostId);
-    const available=products.filter((p)=>p.status==="available" && (!query || `${p.name} ${p.brand}`.toLowerCase().includes(query)));
-    sortRows(available,sort==="brand"?"brand":"name");
-    const rows=available.slice(page*50,(page+1)*50);
-    root.innerHTML = `${stats([["배정 가능 호스트",hosts.length,"/admin/live?status=info_submitted"],["배정 진행 호스트",new Set(assignments.map((a)=>a.applicant_id)).size,"#catalog-host"],["공급 가능 제품",products.filter((p)=>p.status==="available").length,"/admin/live/products?status=available"],["배정된 샘플",assignments.length,"#catalog-assigned"]])}
-    <div class="catalog-layout"><section class="catalog-panel"><div class="catalog-panel-head"><h2>배정할 제품</h2><small>호스트당 최대 20개</small></div><div class="catalog-filters"><input id="catalog-search" placeholder="제품·브랜드 검색" value="${esc(query)}"><select id="catalog-sort">${opts([["name","제품명순"],["brand","브랜드순"]],sort)}</select></div><div class="catalog-table-wrap"><table class="catalog-table"><thead><tr><th>선택</th><th>제품</th><th>브랜드</th><th>공급가</th></tr></thead><tbody>${rows.length?rows.map((p)=>`<tr data-id="${p.id}"><td><input class="catalog-check" type="checkbox" data-id="${p.id}" ${selected.has(p.id)?'checked':''}></td><td><strong>${esc(p.name)}</strong></td><td>${esc(p.brand||"—")}</td><td>${money(p.supply_price)}</td></tr>`).join(""):`<tr><td class="catalog-empty" colspan="4">공급 가능으로 확인된 제품이 없습니다.</td></tr>`}</tbody></table></div><div class="catalog-footer"><span>${available.length}개 중 ${available.length?`${page*50+1}–${Math.min((page+1)*50,available.length)}`:'0'}개</span><div><button data-action="prev" ${page===0?'disabled':''}>이전</button> <button data-action="next" ${(page+1)*50>=available.length?'disabled':''}>다음</button></div></div></section>
+    const visible=products.filter((p)=>(sampleView==="all"||p.status==="available") && (!query || `${p.name} ${p.brand}`.toLowerCase().includes(query)));
+    sortRows(visible,sort==="brand"?"brand":"name");
+    const rows=visible.slice(page*50,(page+1)*50);
+    root.innerHTML = `${stats([["배정 가능 호스트",hosts.length,"/admin/live?status=info_submitted"],["배정 진행 호스트",new Set(assignments.map((a)=>a.applicant_id)).size,"#catalog-host"],["공급 가능 제품",products.filter((p)=>p.status==="available").length,"#catalog-available-products"],["배정된 샘플",assignments.length,"#catalog-assigned"]])}
+    <div class="catalog-layout"><section class="catalog-panel" id="catalog-available-products"><div class="catalog-panel-head"><h2>배정할 제품</h2><small>호스트당 최대 20개</small></div><div class="catalog-filters"><input id="catalog-search" placeholder="제품·브랜드 검색" value="${esc(query)}"><select id="catalog-sample-view">${opts([["available","공급 가능 제품"],["all","전체 제품 · 확인 필요 포함"]],sampleView)}</select><select id="catalog-sort">${opts([["name","제품명순"],["brand","브랜드순"]],sort)}</select></div><div class="catalog-table-wrap"><table class="catalog-table"><thead><tr><th>선택</th><th>제품</th><th>브랜드</th><th>공급가</th><th>상태</th></tr></thead><tbody>${rows.length?rows.map((p)=>`<tr data-id="${p.id}"><td><input class="catalog-check" type="checkbox" data-id="${p.id}" ${selected.has(p.id)?'checked':''} ${p.status!=="available"?'disabled':''}></td><td><strong>${esc(p.name)}</strong></td><td>${esc(p.brand||"—")}</td><td>${money(p.supply_price)}</td><td>${badge(p.status)}</td></tr>`).join(""):`<tr><td class="catalog-empty" colspan="5">현재 공급 가능 제품이 없습니다. 전체 제품을 선택하면 확인 대기 제품을 이 화면에서 볼 수 있습니다.</td></tr>`}</tbody></table></div><div class="catalog-footer"><span>${visible.length}개 중 ${visible.length?`${page*50+1}–${Math.min((page+1)*50,visible.length)}`:'0'}개</span><div><button data-action="prev" ${page===0?'disabled':''}>이전</button> <button data-action="next" ${(page+1)*50>=visible.length?'disabled':''}>다음</button></div></div></section>
     <section class="catalog-panel catalog-side"><h3>호스트별 샘플 배정</h3><select class="catalog-host-select" id="catalog-host"><option value="">호스트 선택</option>${hosts.map((h)=>`<option value="${h.id}" ${h.id===hostId?'selected':''}>${esc(h.name)} · 정보 입력 완료</option>`).join("")}</select>
     <p>${host?`${esc(host.name)} · ${selected.size}/20개 선택`:'정보 입력이 완료된 호스트를 선택해 주세요.'}</p><div class="catalog-assigned" id="catalog-assigned">${current.length?`<ul>${current.map((a)=>{const p=products.find((x)=>x.id===a.product_id);return `<li><span>${esc(p?.name||'삭제된 제품')}</span><select class="catalog-sample-status" data-product="${a.product_id}">${opts([["planned","배정"],["shipped","발송"],["received","수령"]],a.status)}</select></li>`}).join("")}</ul>`:'배정된 제품이 없습니다.'}</div><button class="catalog-primary" data-action="assign" ${!host?'disabled':''}>선택한 제품 배정 저장</button><p class="catalog-note">발송·수령 상태도 이곳에서 바꿀 수 있습니다. 이미 발송한 제품은 배정에서 제거할 수 없습니다.</p></section></div>`;
   }
@@ -116,6 +116,7 @@
     else if (node.id==="catalog-brand") {brandFilter=node.value;page=0;render();}
     else if (node.id==="catalog-source") {sourceFilter=node.value;page=0;render();}
     else if (node.id==="catalog-sort") {sort=node.value;page=0;render();}
+    else if (node.id==="catalog-sample-view") {sampleView=node.value;page=0;render();}
     else if (node.id==="catalog-host") {hostId=Number(node.value);selected.clear();for(const a of assignments)if(a.applicant_id===hostId)selected.add(a.product_id);render();}
     else if (node.classList.contains("catalog-check")) {node.checked?selected.add(Number(node.dataset.id)):selected.delete(Number(node.dataset.id));if(tab==="samples"&&selected.size>20){selected.delete(Number(node.dataset.id));message("호스트당 최대 20개 제품을 선택할 수 있습니다.",true);}render();}
     else if (node.classList.contains("catalog-sample-status")) {
@@ -124,6 +125,11 @@
     }
   });
   root.addEventListener("click",async(event)=>{
+    if (event.target.closest('a[href="#catalog-available-products"]')) {
+      event.preventDefault(); sampleView="available"; page=0; render();
+      document.getElementById("catalog-available-products").scrollIntoView({behavior:"smooth",block:"start"});
+      return;
+    }
     const action=event.target.closest("[data-action]")?.dataset.action;
     const row=event.target.closest("tr[data-id]");
     if (!action && row && tab!=="samples" && !event.target.closest("input")) return dialog(tab==="suppliers"?"supplier":"product",Number(row.dataset.id));
