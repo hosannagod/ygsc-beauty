@@ -101,6 +101,15 @@
     catch { return ""; }
   };
   const date = (n) => n ? new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", month: "numeric", day: "numeric" }).format(new Date(n)) : "—";
+  const experienceBand = (value) => {
+    const text = String(value ?? "").trim().toLowerCase();
+    if (/^(없음|none|0회)$/.test(text)) return "none";
+    if (/10회\s*이상|10\+/.test(text)) return "10+";
+    if (/6회\s*[-~–]\s*10회|6[-~–]10/.test(text)) return "6-10";
+    if (/1\s*[-~–]\s*5회|1[-~–]5/.test(text)) return "1-5";
+    return "unknown";
+  };
+  const experienceRank = { none: 0, "1-5": 1, "6-10": 2, "10+": 3, unknown: -1 };
   function detail() {
     const node = document.getElementById("live-detail");
     const a = applicants.find((item) => item.id === currentId);
@@ -128,7 +137,22 @@
     ].map(([label,value])=>`<div class="live-stat"><span>${label}</span><strong>${value}명</strong></div>`).join("");
     const q = document.getElementById("live-search").value.trim().toLowerCase();
     const status = document.getElementById("live-status-filter").value;
-    const visible = applicants.filter((a) => (!status || a.status === status) && (!q || `${a.name} ${a.email}`.toLowerCase().includes(q)));
+    const experience = document.getElementById("live-experience-filter").value;
+    const sort = document.getElementById("live-experience-sort").value;
+    const visible = applicants.filter((a) => (!status || a.status === status) &&
+      (!experience || experienceBand(a.experience) === experience) &&
+      (!q || `${a.name} ${a.email}`.toLowerCase().includes(q)));
+    visible.sort((a, b) => {
+      if (sort === "most" || sort === "least") {
+        const aRank = experienceRank[experienceBand(a.experience)];
+        const bRank = experienceRank[experienceBand(b.experience)];
+        if (aRank < 0 && bRank >= 0) return 1;
+        if (bRank < 0 && aRank >= 0) return -1;
+        const difference = aRank - bRank;
+        if (difference) return sort === "most" ? -difference : difference;
+      }
+      return b.created_at - a.created_at || b.id - a.id;
+    });
     document.getElementById("live-rows").innerHTML = visible.length ? visible.map((a)=>`<tr data-id="${a.id}" class="${a.id===currentId?'selected':''}"><td><strong>${esc(a.name)}</strong>${esc(a.email)}</td><td>${esc(a.language_targets)}</td><td>${esc(a.platform)}</td><td>${esc(a.experience)}</td><td><span class="live-badge ${esc(a.status)}">${esc(labels[a.status]||a.status)}</span></td><td>${date(a.created_at)}</td></tr>`).join("") : `<tr><td colspan="6">해당하는 지원자가 없습니다.</td></tr>`;
     detail();
   }
@@ -146,6 +170,8 @@
   });
   document.getElementById("live-search").addEventListener("input", render);
   document.getElementById("live-status-filter").addEventListener("change", render);
+  document.getElementById("live-experience-filter").addEventListener("change", render);
+  document.getElementById("live-experience-sort").addEventListener("change", render);
   document.getElementById("live-rows").addEventListener("click", (event) => {
     const row=event.target.closest("tr[data-id]");
     if (!row) return;

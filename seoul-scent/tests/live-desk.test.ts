@@ -32,11 +32,25 @@ test("live desk keeps applicants admin-only and emails selected people once", as
   }, adminCookie);
   assert.equal(imported.status, 200, await imported.clone().text());
   assert.deepEqual(await imported.json(), { added: 1, skipped: 0 });
+  const publicApply = await request("/api/live/apply", "POST", {
+    name: "Test Host", email: "host@example.com", phone: "Contact by Kakao",
+    language_targets: "English", platform: "Instagram", channel_url: "@testhost",
+    experience: "6-10", availability: "Weekday evenings", privacy_consent: true,
+  });
+  assert.equal(publicApply.status, 200, await publicApply.clone().text());
   const duplicate = await request("/api/work/admin/live/applicants/import", "POST", {
     rows: [{ name: "Amara Chen", email: "AMARA@example.com", phone: "01012345678" }],
   }, adminCookie);
   assert.deepEqual(await duplicate.json(), { added: 0, skipped: 1 });
   assert.equal((db.prepare("SELECT COUNT(*) AS n FROM live_host_email_outbox").get() as any).n, 0);
+  const preview = await request("/api/work/admin/live/applicants/1/email-preview", "GET", undefined, adminCookie);
+  assert.equal(preview.status, 200);
+  const copy = (await preview.json()) as any;
+  assert.match(copy.subject, /최종 선정 안내/);
+  assert.match(copy.body, /20개 제품/);
+  assert.match(copy.body, /three live sessions per week/);
+  assert.match(copy.body, /hosannagod@gmail.com/);
+  assert.doesNotMatch(copy.body, /30개 품목/);
   const env = {
     EMAIL_PROVIDER: "brevo", EMAIL_FROM: "notifications@seoulscent.kr",
     APP_ORIGIN: "https://seoul-scent.onrender.com", BREVO_API_KEY: "test-key", EMAIL_DAILY_LIMIT: "100",
@@ -70,10 +84,13 @@ test("live desk keeps applicants admin-only and emails selected people once", as
     assert.equal((await request(link, "POST", details)).status, 410);
     const list = await request("/api/work/admin/live/applicants", "GET", undefined, adminCookie);
     assert.equal(list.status, 200);
-    const applicant = ((await list.json()) as any).applicants[0];
-    assert.equal(applicant.status, "info_submitted");
-    assert.equal(applicant.shipping_address, "서울특별시 테스트로 1");
-    assert.equal(applicant.token_hash, undefined);
+    const applicants = ((await list.json()) as any).applicants;
+    const applicant = applicants[0];
+    assert.equal(applicant.status, "new");
+    const selectedApplicant = applicants.find((a: any) => a.id === 1);
+    assert.equal(selectedApplicant.status, "info_submitted");
+    assert.equal(selectedApplicant.shipping_address, "서울특별시 테스트로 1");
+    assert.equal(selectedApplicant.token_hash, undefined);
   } finally {
     for (const key of Object.keys(env)) {
       if (before[key] === undefined) delete process.env[key];

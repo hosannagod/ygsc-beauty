@@ -11,12 +11,6 @@ const plain = (value: unknown, max = 200) =>
 const escape = (value: unknown) => String(value ?? "").replace(/[&<>"']/g, (char) =>
   ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]!,);
 const emailValid = (value: string) => /^[^\s<>@,;]+@[^\s<>@,;]+\.[^\s<>@,;]+$/.test(value);
-const httpsUrl = (value: string) => {
-  try {
-    const url = new URL(value);
-    return url.protocol === "https:" && !url.username && !url.password;
-  } catch { return false; }
-};
 const jsonBody = async (c: any) => {
   const body = await c.req.json().catch(() => null);
   return body && typeof body === "object" && !Array.isArray(body) ? body : null;
@@ -31,18 +25,59 @@ function publicHeader() {
   return `<header class="live-header"><a class="live-logo" href="/">SEOUL SCENT<small>CREATOR COMMERCE</small></a><span class="live-bilingual">KR · EN</span></header>`;
 }
 function applyPage() {
-  return shell("라이브커머스 호스트 지원", "apply", `${publicHeader()}<main class="live-form-page"><div class="live-eyebrow">LIVE COMMERCE · HOST APPLICATION</div><h1>당신의 채널에서<br>시작되는 K-커머스</h1><p class="live-lead">서울센트와 함께 K-뷰티·패션·푸드 제품을 소개할 라이브커머스 호스트를 모집합니다.<br>Apply to host K-lifestyle live commerce with Seoul Scent.</p><div class="live-steps"><i class="on"></i><i></i></div><div class="live-note"><strong>STEP 01 · 간편 지원</strong><p>선별된 분께 계약·배송 정보 입력 링크를 별도로 보내드립니다.<br>Selected applicants receive a separate link for contract and shipping details.</p></div><form id="live-apply-form"><div class="live-grid"><label>이름 / Name<input name="name" maxlength="80" required autocomplete="name"></label><label>이메일 / Email<input name="email" type="email" maxlength="254" required autocomplete="email"></label><label>연락처 / Phone<input name="phone" type="tel" maxlength="30" required autocomplete="tel"></label><label>활동 언어·타겟 국가 / Language & audience<input name="language_targets" maxlength="180" required placeholder="English · Indonesia"></label><label>주 활동 플랫폼 / Main platform<select name="platform" required><option value="">선택 / Select</option><option>TikTok</option><option>Instagram</option><option>YouTube</option><option>Other</option></select></label><label>채널 링크 / Channel URL<input name="channel_url" type="url" maxlength="500" required placeholder="https://..."></label><label>라이브 방송 경험 / Live experience<select name="experience" required><option value="">선택 / Select</option><option value="none">없음 / None</option><option value="1-5">1–5회</option><option value="6-10">6–10회</option><option value="10+">10회 이상</option></select></label><label>가능한 요일·시간 (KST) / Availability<input name="availability" maxlength="180" required placeholder="월/수/금 20:00–23:00"></label></div><label class="live-check"><input name="privacy_consent" type="checkbox" required><span>지원 검토와 연락을 위한 개인정보 수집·이용에 동의합니다. / I agree to the use of my information to review this application and contact me.</span></label><p class="live-help">이 단계에서는 샘플 배송 주소와 계약서용 본명을 받지 않습니다. / Shipping address and legal contract name are requested after selection.</p><p class="live-error" id="live-form-error" hidden></p><button class="live-primary" type="submit">지원서 제출하기 / Submit application →</button></form><div class="live-success" id="live-form-success" hidden><h2>신청이 완료되었습니다.</h2><p>검토 후 선별된 분께 다음 단계를 이메일로 안내드립니다.<br>Selected applicants will receive next steps by email.</p></div></main>`);
+  return shell("라이브커머스 호스트 지원", "apply", `${publicHeader()}<main class="live-form-page"><div class="live-eyebrow">LIVE COMMERCE · HOST APPLICATION</div><h1>당신의 채널에서<br>시작되는 K-커머스</h1><p class="live-lead">서울센트와 함께 K-뷰티·패션·푸드 제품을 소개할 라이브커머스 호스트를 모집합니다.<br>Apply to host K-lifestyle live commerce with Seoul Scent.</p><div class="live-steps"><i class="on"></i><i></i></div><div class="live-note"><strong>STEP 01 · 간편 지원</strong><p>선별된 분께 계약·배송 정보 입력 링크를 별도로 보내드립니다.<br>Selected applicants receive a separate link for contract and shipping details.</p></div><form id="live-apply-form"><div class="live-grid"><label>이름 / Name<input name="name" maxlength="80" required autocomplete="name"></label><label>이메일 / Email<input name="email" type="email" maxlength="254" required autocomplete="email"></label><label>연락처 / Phone<input name="phone" type="tel" maxlength="30" required autocomplete="tel"></label><label>활동 언어·타겟 국가 / Language & audience<input name="language_targets" maxlength="180" required placeholder="English · Indonesia"></label><label>주 활동 플랫폼 / Main platform<select name="platform" required><option value="">선택 / Select</option><option>TikTok</option><option>Instagram</option><option>YouTube</option><option>Other</option></select></label><label>채널 링크 또는 계정 / Channel URL or handle<input name="channel_url" type="text" maxlength="500" required placeholder="https://... 또는 @username"></label><label>라이브 방송 경험 / Live experience<select name="experience" required><option value="">선택 / Select</option><option value="none">없음 / None</option><option value="1-5">1–5회</option><option value="6-10">6–10회</option><option value="10+">10회 이상</option></select></label><label>가능한 요일·시간 (KST) / Availability<input name="availability" maxlength="180" required placeholder="월/수/금 20:00–23:00"></label></div><label class="live-check"><input name="privacy_consent" type="checkbox" required><span>지원 검토와 연락을 위한 개인정보 수집·이용에 동의합니다. / I agree to the use of my information to review this application and contact me.</span></label><p class="live-help">이 단계에서는 샘플 배송 주소와 계약서용 본명을 받지 않습니다. / Shipping address and legal contract name are requested after selection.</p><p class="live-error" id="live-form-error" hidden></p><button class="live-primary" type="submit">지원서 제출하기 / Submit application →</button></form><div class="live-success" id="live-form-success" hidden><h2>신청이 완료되었습니다.</h2><p>검토 후 선별된 분께 다음 단계를 이메일로 안내드립니다.<br>Selected applicants will receive next steps by email.</p></div></main>`);
 }
 function completePage() {
   return shell("선별자 정보 입력", "complete", `${publicHeader()}<main class="live-form-page"><div class="live-eyebrow">LIVE COMMERCE · NEXT STEP</div><div class="live-selected"><small>SELECTED APPLICANT · PRIVATE LINK</small><h1>다음 단계를 안내합니다.</h1><p>계약 검토와 샘플 배송 준비를 위한 정보를 입력해 주세요.<br>Please provide your contract and sample shipping details.</p></div><div class="live-steps"><i class="on"></i><i class="on"></i></div><p class="live-help" id="live-complete-recipient"></p><p class="live-error" id="live-complete-error" hidden></p><form id="live-complete-form" hidden><h2>계약·배송 정보 / Contract & shipping</h2><div class="live-grid"><label>계약서용 본명 / Legal full name<input name="legal_name" maxlength="80" required autocomplete="name" placeholder="외국인등록증·여권 표기대로"></label><label>한국 휴대전화 / Korean mobile<input name="phone" type="tel" maxlength="30" required autocomplete="tel"></label><label>우편번호 / Postal code<input name="postal_code" inputmode="numeric" pattern="[0-9]{5}" maxlength="5" required readonly></label><div><button class="live-address-button" id="live-address-search" type="button">⌕ 국내 주소 검색 / Search Korean address</button></div><label>기본 주소 / Address<input name="address" maxlength="250" required placeholder="검색한 주소가 표시됩니다" readonly></label><label>상세 주소 / Unit & detail<input name="address_detail" maxlength="150" required placeholder="동·호수까지 정확히 입력"></label><label>방송 플랫폼 및 계정 / Live account<input name="platform_account" maxlength="250" required placeholder="TikTok · @username"></label><label>고정 가능 요일·시간 (KST) / Fixed schedule<input name="fixed_schedule" maxlength="180" required placeholder="월/수/금 20:00–23:00"></label></div><div class="live-note"><strong>주요 운영 조건 / Key terms</strong><ul><li>주 3회 이상, 회당 3시간 이상 방송 / 3+ sessions per week, 3+ hours each</li><li>초기 샘플 20개 제품 / Initial allocation: 20 products</li><li>자택 방송으로 시작, 스튜디오 지원은 별도 협의 / Home-based initially</li><li>수수료 15% 시작, 상향 조건은 계약 시 확정 / Starting at 15%, subject to contract</li><li>초기 계약 기간 3개월 / Initial three-month term</li></ul></div><label class="live-check"><input name="terms_acknowledged" type="checkbox" required><span>위 운영 조건을 확인했습니다. 최종 조건은 별도 계약서에서 확인합니다. / I have reviewed the key terms; final terms are set out in the contract.</span></label><button class="live-primary" type="submit">정보 제출하기 / Submit details →</button></form><div class="live-success" id="live-complete-success" hidden><h2>정보가 접수되었습니다.</h2><p>운영팀이 확인한 뒤 계약을 별도로 안내드립니다.<br>Our team will review your details before sending a contract.</p></div></main>`);
 }
 function adminPage() {
-  return shell("라이브커머스 지원자", "admin", `<div class="live-admin"><aside class="live-sidebar"><a class="live-logo" href="/dashboard">SEOUL SCENT<small>ADMIN WORKSPACE</small></a><nav><a href="/dashboard">◈ &nbsp; 대시보드</a><a href="/campaigns">▤ &nbsp; 캠페인 관리</a><a href="/admin/users">♧ &nbsp; 인플루언서·등급관리</a><a class="active" href="/admin/live">◉ &nbsp; 라이브커머스</a></nav></aside><main class="live-admin-main"><div class="live-admin-top"><span>운영사 워크스페이스 / LIVE DESK</span><a href="/dashboard">대시보드로 돌아가기 ↗</a></div><div class="live-admin-heading"><div><div class="live-eyebrow">SEOUL SCENT · CREATOR COMMERCE</div><h1>라이브커머스 지원자</h1><p>신청·선별·추가 정보 입력을 한곳에서 관리합니다.</p></div><button id="live-copy-apply" type="button">공개 신청 링크 복사</button></div><div class="live-stats" id="live-stats"></div><div class="live-admin-grid"><section class="live-panel"><div class="live-panel-head"><h2>지원자 목록</h2><input id="live-search" placeholder="이름·이메일 검색" aria-label="지원자 검색"><select id="live-status-filter" aria-label="진행 상태"><option value="">전체 상태</option><option value="new">검토 대기</option><option value="hold">보류</option><option value="info_requested">정보 입력 대기</option><option value="info_submitted">정보 입력 완료</option><option value="rejected">미선별</option></select></div><div class="live-table-wrap"><table><thead><tr><th>지원자</th><th>언어·타겟</th><th>방송 채널</th><th>경험</th><th>상태</th><th>신청일</th></tr></thead><tbody id="live-rows"></tbody></table></div></section><section class="live-panel live-detail" id="live-detail"><p>지원자를 선택해 주세요.</p></section></div><p class="live-admin-foot" id="live-admin-message"></p></main></div><dialog id="live-mail-dialog"><div class="live-dialog-head"><h2>선별 안내 메일</h2><button type="button" id="live-dialog-close" aria-label="닫기">×</button></div><p>선별하면 이 내용의 이메일이 발송 대기열에 등록됩니다.</p><pre id="live-mail-preview"></pre><div class="live-dialog-actions"><button type="button" id="live-select-confirm">선별 및 메일 등록</button></div></dialog>`);
+  return shell("라이브커머스 지원자", "admin", `<div class="live-admin"><aside class="live-sidebar"><a class="live-logo" href="/dashboard">SEOUL SCENT<small>ADMIN WORKSPACE</small></a><nav><a href="/dashboard">◈ &nbsp; 대시보드</a><a href="/campaigns">▤ &nbsp; 캠페인 관리</a><a href="/admin/users">♧ &nbsp; 인플루언서·등급관리</a><a class="active" href="/admin/live">◉ &nbsp; 라이브커머스</a></nav></aside><main class="live-admin-main"><div class="live-admin-top"><span>운영사 워크스페이스 / LIVE DESK</span><a href="/dashboard">대시보드로 돌아가기 ↗</a></div><div class="live-admin-heading"><div><div class="live-eyebrow">SEOUL SCENT · CREATOR COMMERCE</div><h1>라이브커머스 지원자</h1><p>신청·선별·추가 정보 입력을 한곳에서 관리합니다.</p></div><button id="live-copy-apply" type="button">공개 신청 링크 복사</button></div><div class="live-stats" id="live-stats"></div><div class="live-admin-grid"><section class="live-panel"><div class="live-panel-head"><h2>지원자 목록</h2><input id="live-search" placeholder="이름·이메일 검색" aria-label="지원자 검색"><select id="live-status-filter" aria-label="진행 상태"><option value="">전체 상태</option><option value="new">검토 대기</option><option value="hold">보류</option><option value="info_requested">정보 입력 대기</option><option value="info_submitted">정보 입력 완료</option><option value="rejected">미선별</option></select><select id="live-experience-filter" aria-label="방송 경험"><option value="">경험 전체</option><option value="10+">10회 이상</option><option value="6-10">6~10회</option><option value="1-5">1~5회</option><option value="none">경험 없음</option><option value="unknown">미입력</option></select><select id="live-experience-sort" aria-label="지원자 정렬"><option value="recent">최신 신청순</option><option value="most">경험 많은 순</option><option value="least">경험 적은 순</option></select></div><div class="live-table-wrap"><table><thead><tr><th>지원자</th><th>언어·타겟</th><th>방송 채널</th><th>경험</th><th>상태</th><th>신청일</th></tr></thead><tbody id="live-rows"></tbody></table></div></section><section class="live-panel live-detail" id="live-detail"><p>지원자를 선택해 주세요.</p></section></div><p class="live-admin-foot" id="live-admin-message"></p></main></div><dialog id="live-mail-dialog"><div class="live-dialog-head"><h2>선별 안내 메일</h2><button type="button" id="live-dialog-close" aria-label="닫기">×</button></div><p>선별하면 이 내용의 이메일이 발송 대기열에 등록됩니다.</p><pre id="live-mail-preview"></pre><div class="live-dialog-actions"><button type="button" id="live-select-confirm">선별 및 메일 등록</button></div></dialog>`);
 }
 
 function selectionMail(name: string, link: string) {
-  const subject = "[Seoul Scent] Live Commerce Host — Next Step / 라이브커머스 다음 단계 안내";
-  const body = `Hello ${name},\n\nThank you for applying to become a Seoul Scent live commerce host. You have been selected to proceed to the next step.\n\nPlease use your private link within 7 days to provide your legal name, Korean shipping address, live account and preferred fixed streaming schedule. We will review your details before sending a contract. The initial sample allocation is 20 products; the final product list and terms will be confirmed separately.\n\n${link}\n\n한국어\n\n${name}님, 안녕하세요. 서울센트 라이브커머스 호스트 다음 단계 대상으로 선별되어 계약·배송 정보 입력을 안내드립니다.\n\n7일 이내에 전용 링크에서 계약서용 본명, 국내 샘플 배송지, 방송 계정과 고정 가능 방송 일정을 입력해 주세요. 확인 후 계약을 별도로 안내드립니다. 초기 샘플은 20개 제품부터 시작하며, 최종 제품 목록과 조건은 별도로 확정합니다.\n\n${link}\n\nSeoul Scent Team`;
+  const subject = "[SEOUL SCENT] 라이브커머스 크리에이터(호스트) 최종 선정 안내 / Live Commerce Host Selection Notice";
+  const body = `[국문 안내]
+
+${name}님, 안녕하세요. SEOUL SCENT(서울센트)입니다.
+라이브커머스 크리에이터(호스트) 모집에 지원해 주셔서 감사합니다. 검토 결과, 호스트로 선정되셨음을 안내드립니다.
+
+1. 방송 일정
+주 3회 이상, 회당 최소 3시간 이상 고정 시간대 방송을 기본 조건으로 합니다. 구체적인 일정은 함께 확정합니다.
+
+2. 제품 및 샘플
+초기에는 20개 제품부터 시작합니다. 판매 성과와 1개월 이상 안정적인 방송 운영을 확인한 뒤, 제품 확대를 협의할 수 있습니다. 제품 카탈로그와 품목 선택 방법은 별도로 안내드립니다.
+
+3. 방송 환경 및 수익 쉐어
+초기 방송은 자택에서 진행합니다. 판매량이 늘어나면 서울 마곡 스튜디오 및 전담 인력 지원을 검토합니다. 호스트 수수료는 판매가 기준 15%부터 시작하며, 성과에 따른 상향은 최대 30% 범위에서 협의합니다. 구체적인 정산 기준은 계약서에서 확정합니다.
+
+4. 다음 단계
+아래 개인별 링크에서 7일 이내에 계약서용 본명, 연락처, 샘플 수령 주소, 방송 플랫폼과 희망 고정 시간대를 입력해 주세요. 내용을 확인한 뒤 3개월 계약서를 별도로 안내드립니다. 계약 체결과 방송·제품 일정 확정 후 방송을 시작합니다.
+
+문의: hosannagod@gmail.com / 카카오톡: bangbae3dong
+
+[English Notice]
+
+Hello ${name},
+Thank you for applying to become a SEOUL SCENT live commerce creator (host). We are pleased to let you know that you have been selected as a host.
+
+1. Broadcast schedule
+The standard schedule is at least three live sessions per week, for at least three hours each, in agreed fixed time slots. We will confirm the exact schedule together.
+
+2. Products and samples
+The initial allocation starts with 20 products. We can discuss expanding the lineup after sales results and at least one month of consistent broadcasts. We will share the product catalog and selection process separately.
+
+3. Broadcast setup and revenue share
+Broadcasts begin from home. As sales grow, we may discuss support from a professional studio and dedicated staff in Magok, Seoul. Host commission starts at 15% of the selling price, with increases of up to 30% subject to performance and agreement. The settlement basis will be confirmed in the contract.
+
+4. Next steps
+Within seven days, use your private link to provide your legal name, phone number, Korean sample shipping address, live platform and preferred fixed schedule. We will review the details and then send a separate three-month contract. Broadcasting begins after the contract, schedule and products are confirmed.
+
+Contact: hosannagod@gmail.com / KakaoTalk: bangbae3dong
+
+Complete host details / 선별자 정보 입력:
+${link}
+
+SEOUL SCENT Team`;
   return { subject, body };
 }
 
@@ -82,8 +117,12 @@ export function registerLiveDesk(app: App, db: DB) {
     const name = plain(b.name, 80), email = plain(b.email, 254).toLowerCase(), phone = plain(b.phone, 30);
     const language = plain(b.language_targets, 180), platform = plain(b.platform, 30);
     const channel = plain(b.channel_url, 500), experience = plain(b.experience, 30), availability = plain(b.availability, 180);
-    if (name.length < 2 || !emailValid(email) || !/^[+0-9 ()-]{8,30}$/.test(phone) || !language || !["TikTok","Instagram","YouTube","Other"].includes(platform) || !httpsUrl(channel) || !["none","1-5","6-10","10+"].includes(experience) || !availability || b.privacy_consent !== true)
-      return error(c, "필수 항목과 개인정보 동의를 확인해 주세요.");
+    if (name.length < 2) return error(c, "이름을 2자 이상 입력해 주세요.");
+    if (!emailValid(email)) return error(c, "이메일 주소를 확인해 주세요.");
+    if (!phone) return error(c, "연락처를 입력해 주세요.");
+    if (!language || !["TikTok","Instagram","YouTube","Other"].includes(platform) || !channel || !["none","1-5","6-10","10+"].includes(experience) || !availability)
+      return error(c, "방송 프로필의 필수 항목을 입력해 주세요.");
+    if (b.privacy_consent !== true) return error(c, "개인정보 수집·이용 동의를 확인해 주세요.");
     if (db.prepare("SELECT 1 FROM blocked_emails WHERE email=?").get(email)) return error(c, "신청을 접수할 수 없습니다.", 403);
     const now = Date.now();
     db.prepare(`INSERT OR IGNORE INTO live_host_applicants(email,name,phone,language_targets,platform,channel_url,experience,availability,source,created_at,updated_at,consent_at)
