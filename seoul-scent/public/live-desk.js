@@ -127,7 +127,7 @@
       ["확인된 배송지", `${a.postal_code} ${a.shipping_address} ${a.address_detail}`],
       ["확정 가능 일정", a.fixed_schedule],
     );
-    node.innerHTML = `<div class="live-eyebrow">APPLICANT · #${a.id}</div><h2>${esc(a.name)} <span class="live-badge ${esc(a.status)}">${esc(labels[a.status] || a.status)}</span></h2><p>${esc(a.source === "google_forms_import" ? "Google Forms에서 가져옴" : "서울센트 신청 링크")}</p><hr><dl>${fields.map(([key,value])=>`<dt>${esc(key)}</dt><dd>${esc(value)}</dd>`).join("")}</dl>${link ? `<p><a href="${esc(link)}" target="_blank" rel="noopener noreferrer">방송 채널 열기 ↗</a></p>` : ""}<hr><h3>지원자 메모</h3><p>${esc(a.notes || "등록된 메모가 없습니다.")}</p><div>${["new","hold","info_requested"].includes(a.status) ? `<button class="primary" data-action="select">${a.status==='info_requested'?'전용 링크 다시 보내기':'선별 · 메일 미리보기'}</button>` : ""}${["new","hold","rejected"].includes(a.status) ? `<button data-action="hold">보류</button><button data-action="rejected">미선별</button>` : ""}</div>`;
+    node.innerHTML = `<div class="live-eyebrow">APPLICANT · #${a.id}</div><h2>${esc(a.name)} <span class="live-badge ${esc(a.status)}">${esc(labels[a.status] || a.status)}</span></h2><p>${esc(a.source === "google_forms_import" ? "Google Forms에서 가져옴" : "서울센트 신청 링크")}</p><hr><dl>${fields.map(([key,value])=>`<dt>${esc(key)}</dt><dd>${esc(value)}</dd>`).join("")}</dl>${link ? `<p><a href="${esc(link)}" target="_blank" rel="noopener noreferrer">방송 채널 열기 ↗</a></p>` : ""}<hr><h3>지원자 메모</h3><p>${esc(a.notes || "등록된 메모가 없습니다.")}</p><div>${["new","hold","info_requested"].includes(a.status) ? `<button class="primary" data-action="select">${a.status==='info_requested'?'전용 링크 다시 보내기':'선별 · 메일 미리보기'}</button>` : ""}${a.info_link ? `<button data-action="copy-info-link">정보 입력 링크 복사</button>` : ""}${["new","hold","rejected"].includes(a.status) ? `<button data-action="hold">보류</button><button data-action="rejected">미선별</button>` : ""}</div>`;
   }
   function render() {
     const counts = { all: applicants.length, new: 0, info_requested: 0, info_submitted: 0 };
@@ -189,6 +189,11 @@
         const preview=await api(`/api/work/admin/live/applicants/${currentId}/email-preview`);
         document.getElementById("live-mail-preview").textContent=`To: ${preview.recipient}\nSubject: ${preview.subject}\n\n${preview.body}`;
         dialog.showModal();
+      } else if (action === "copy-info-link") {
+        const applicant = applicants.find((item) => item.id === currentId);
+        if (!applicant?.info_link) throw new Error("유효한 정보 입력 링크가 없습니다.");
+        await navigator.clipboard.writeText(applicant.info_link);
+        msg("개인별 정보 입력 링크를 복사했습니다.");
       } else {
         await api(`/api/work/admin/live/applicants/${currentId}/status`,"POST",{status:action});
         await refresh();

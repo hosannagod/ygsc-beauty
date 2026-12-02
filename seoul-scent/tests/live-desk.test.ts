@@ -63,6 +63,8 @@ test("live desk keeps applicants admin-only and emails selected people once", as
     assert.equal((db.prepare("SELECT COUNT(*) AS n FROM live_host_email_outbox").get() as any).n, 1);
     assert.equal((await request("/api/work/admin/live/applicants/1/select", "POST", {}, brandCookie)).status, 403);
     const row = db.prepare("SELECT primary_url FROM live_host_email_outbox WHERE applicant_id=1").get() as any;
+    const selectedList = await request("/api/work/admin/live/applicants", "GET", undefined, adminCookie);
+    assert.equal(((await selectedList.json()) as any).applicants.find((a: any) => a.id === 1).info_link, row.primary_url);
     const token = row.primary_url.split("/").pop();
     const link = `/api/live/complete/${token}`;
     assert.equal((await request(link)).status, 200);

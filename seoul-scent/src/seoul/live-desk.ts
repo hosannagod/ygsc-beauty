@@ -156,10 +156,11 @@ export function registerLiveDesk(app: App, db: DB) {
       a.experience,a.availability,a.notes,a.legacy_address,a.source,a.status,a.created_at,a.updated_at,
       a.selected_at,a.token_expires_at,a.legal_name,a.shipping_phone,a.postal_code,a.shipping_address,
       a.address_detail,a.platform_account,a.fixed_schedule,a.terms_acknowledged_at,
-      u.id AS existing_user_id,e.status AS email_status,e.last_error AS email_error
+      u.id AS existing_user_id,e.status AS email_status,e.last_error AS email_error,
+      CASE WHEN a.status='info_requested' AND a.token_expires_at>? THEN e.primary_url ELSE '' END AS info_link
       FROM live_host_applicants a LEFT JOIN users u ON lower(u.email)=a.email AND u.role='influencer' AND u.suspended_at=0
       LEFT JOIN live_host_email_outbox e ON e.id=(SELECT MAX(id) FROM live_host_email_outbox WHERE applicant_id=a.id)
-      ORDER BY a.created_at DESC,a.id DESC`).all();
+      ORDER BY a.created_at DESC,a.id DESC`).all(Date.now());
     return c.json({ applicants: rows, email_configured: emailConfig().configured });
   });
   app.post("/api/work/admin/live/applicants/import", async (c) => {
