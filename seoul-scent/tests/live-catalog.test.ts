@@ -18,19 +18,26 @@ test("live catalog imports products once and keeps supplier and sample controls 
   try {
     assert.equal((await req("/admin/live/products","GET",brand)).status,403);
     assert.equal((await req("/api/work/admin/live/catalog","GET",brand)).status,403);
-    const supplier=await req("/api/work/admin/live/suppliers","POST",admin,{name:"Example Supplier"});
+    const supplier=await req("/api/work/admin/live/suppliers","POST",admin,{name:"Example Supplier",contact_name:"Contact",representative_name:"Representative",website:"https://example.com"});
     assert.equal(supplier.status,200);
     const supplierId=Number((await supplier.json() as any).id);
+    const supplierList=await req("/api/work/admin/live/catalog","GET",admin);
+    assert.equal((await supplierList.json() as any).suppliers[0].representative_name,"Representative");
     const row={source_key:"test:1",source_label:"Test workbook · row 1",brand:"Example Brand",name:"Example Cream",retail_price:30000,supply_price:10000,status:"review"};
     const importProducts=()=>req("/api/work/admin/live/products/import","POST",admin,{rows:[row]});
     assert.deepEqual(await (await importProducts()).json(),{added:1,skipped:0});
     assert.deepEqual(await (await importProducts()).json(),{added:0,skipped:1});
+    assert.deepEqual(await (await req("/api/work/admin/live/products/import","POST",admin,{rows:[{...row,source_key:"brand-supply:VANCOR:5"}]})).json(),{added:1,skipped:0});
+    const assignment={source_group:"brand-supply",supplier_id:supplierId,expected_count:1};
+    assert.deepEqual(await (await req("/api/work/admin/live/products/assign-source-supplier","POST",admin,assignment)).json(),{count:1,applied:false});
+    assert.deepEqual(await (await req("/api/work/admin/live/products/assign-source-supplier","POST",admin,{...assignment,dry_run:false})).json(),{count:1,applied:true});
     const catalog=await req("/api/work/admin/live/catalog","GET",admin);
     assert.equal(catalog.status,200);
     const data=await catalog.json() as any;
-    assert.equal(data.products.length,1);
+    assert.equal(data.products.length,2);
     assert.equal(data.products[0].supply_price,10000);
-    const productId=data.products[0].id;
+    assert.equal(data.products[0].supplier_id,supplierId);
+    const productId=data.products.find((x:any)=>x.source_key==="test:1").id;
     const edited=await req(`/api/work/admin/live/products/${productId}`,"PATCH",admin,{...row,supplier_id:supplierId,status:"available"});
     assert.equal(edited.status,200);
     db.prepare("INSERT INTO live_host_applicants(email,name,phone,source,status,created_at,updated_at) VALUES(?,?,?,'web','info_submitted',?,?)")

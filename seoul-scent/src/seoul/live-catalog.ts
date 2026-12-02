@@ -39,6 +39,8 @@ export function initializeLiveCatalog(db: DB) {
   db.exec(`CREATE TABLE IF NOT EXISTS live_suppliers (
     id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE COLLATE NOCASE,
     contact_name TEXT NOT NULL DEFAULT '', email TEXT NOT NULL DEFAULT '', phone TEXT NOT NULL DEFAULT '',
+    representative_name TEXT NOT NULL DEFAULT '', contact_title TEXT NOT NULL DEFAULT '',
+    landline TEXT NOT NULL DEFAULT '', fax TEXT NOT NULL DEFAULT '', website TEXT NOT NULL DEFAULT '', address TEXT NOT NULL DEFAULT '',
     notes TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'review' CHECK(status IN ('review','active','inactive')),
     created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
   );
@@ -59,6 +61,9 @@ export function initializeLiveCatalog(db: DB) {
     status TEXT NOT NULL DEFAULT 'planned' CHECK(status IN ('planned','shipped','received')),
     updated_at INTEGER NOT NULL, PRIMARY KEY(applicant_id,product_id)
   );`);
+  const supplierColumns = new Set((db.prepare("PRAGMA table_info(live_suppliers)").all() as {name:string}[]).map((column)=>column.name));
+  for (const column of ["representative_name","contact_title","landline","fax","website","address"])
+    if (!supplierColumns.has(column)) db.exec(`ALTER TABLE live_suppliers ADD COLUMN ${column} TEXT NOT NULL DEFAULT ''`);
 }
 
 function page(tab: string) {
@@ -85,8 +90,8 @@ export function registerLiveCatalog(app: App, db: DB) {
     if (!name) return fail(c,"공급사명을 입력해 주세요.");
     const now=Date.now();
     try {
-      const result=db.prepare("INSERT INTO live_suppliers(name,contact_name,email,phone,notes,created_at,updated_at) VALUES(?,?,?,?,?,?,?)")
-        .run(name,trim(b?.contact_name,100),trim(b?.email,254),trim(b?.phone,50),trim(b?.notes,1000),now,now);
+      const result=db.prepare(`INSERT INTO live_suppliers(name,contact_name,representative_name,contact_title,email,phone,landline,fax,website,address,notes,created_at,updated_at)
+        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(name,trim(b?.contact_name,100),trim(b?.representative_name,100),trim(b?.contact_title,120),trim(b?.email,254),trim(b?.phone,50),trim(b?.landline,50),trim(b?.fax,50),url(b?.website),trim(b?.address,300),trim(b?.notes,1000),now,now);
       return c.json({success:true,id:result.lastInsertRowid});
     } catch { return fail(c,"이미 등록된 공급사명이거나 저장할 수 없습니다.",409); }
   });
@@ -95,8 +100,8 @@ export function registerLiveCatalog(app: App, db: DB) {
     const id=positiveId(c.req.param("id")), b=await json(c), name=trim(b?.name,120), status=trim(b?.status,20);
     if (!id || !name || !["review","active","inactive"].includes(status)) return fail(c,"공급사 정보를 확인해 주세요.");
     try {
-      const result=db.prepare("UPDATE live_suppliers SET name=?,contact_name=?,email=?,phone=?,notes=?,status=?,updated_at=? WHERE id=?")
-        .run(name,trim(b?.contact_name,100),trim(b?.email,254),trim(b?.phone,50),trim(b?.notes,1000),status,Date.now(),id);
+      const result=db.prepare(`UPDATE live_suppliers SET name=?,contact_name=?,representative_name=?,contact_title=?,email=?,phone=?,landline=?,fax=?,website=?,address=?,notes=?,status=?,updated_at=? WHERE id=?`)
+        .run(name,trim(b?.contact_name,100),trim(b?.representative_name,100),trim(b?.contact_title,120),trim(b?.email,254),trim(b?.phone,50),trim(b?.landline,50),trim(b?.fax,50),url(b?.website),trim(b?.address,300),trim(b?.notes,1000),status,Date.now(),id);
       return result.changes ? c.json({success:true}) : fail(c,"공급사를 찾을 수 없습니다.",404);
     } catch { return fail(c,"중복된 공급사명이거나 저장할 수 없습니다.",409); }
   });
@@ -141,6 +146,27 @@ export function registerLiveCatalog(app: App, db: DB) {
       return count;
     })();
     return c.json({success:true,changed});
+  });
+  app.post("/api/work/admin/live/products/assign-source-supplier", async (c) => {
+    if (!admin(c)) return fail(c,"접근 권한이 없습니다.",403);
+    const b=await json(c), group=trim(b?.source_group,40), supplierId=positiveId(b?.supplier_id), expected=Number(b?.expected_count);
+    if (!["brand-supply","proposal-2026-11-27","groupbuy"].includes(group) || !supplierId || !Number.isSafeInteger(expected) || expected<1)
+      return fail(c,"원본 그룹, 공급사, 예상 제품 수를 확인해 주세요.");
+    if (!db.prepare("SELECT 1 FROM live_suppliers WHERE id=?").get(supplierId)) return fail(c,"공급사를 찾을 수 없습니다.",404);
+    const prefix=`${group}:`;
+    const count=(db.prepare("SELECT COUNT(*) AS count FROM live_products WHERE substr(source_key,1,?)=? AND supplier_id IS NULL").get(prefix.length,prefix) as {count:number}).count;
+    if (count!==expected) return fail(c,`미연결 제품 ${count}개와 예상 ${expected}개가 다릅니다.`,409);
+    if (b?.dry_run!==false) return c.json({count,applied:false});
+    const now=Date.now();
+    const changed=db.transaction(() => {
+      const result=db.prepare("UPDATE live_products SET supplier_id=?,updated_at=? WHERE substr(source_key,1,?)=? AND supplier_id IS NULL")
+        .run(supplierId,now,prefix.length,prefix);
+      if (result.changes!==expected) throw new Error("제품 수가 변경됐습니다. 다시 확인해 주세요.");
+      db.prepare("INSERT INTO admin_audit(actor_id,action,note,created_at) VALUES(?,'live_product_assign_supplier',?,?)")
+        .run(c.get("user")!.id,JSON.stringify({source_group:group,supplier_id:supplierId,count:result.changes}),now);
+      return result.changes;
+    })();
+    return c.json({count:changed,applied:true});
   });
   app.post("/api/work/admin/live/products/import", async (c) => {
     if (!admin(c)) return fail(c,"접근 권한이 없습니다.",403);
