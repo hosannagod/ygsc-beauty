@@ -192,8 +192,9 @@ export function registerLiveCatalog(app: App, db: DB) {
   app.get("/api/work/admin/live/samples", (c) => {
     if (!admin(c)) return fail(c,"접근 권한이 없습니다.",403);
     return c.json({
-      hosts: db.prepare("SELECT id,name,email,legal_name,status FROM live_host_applicants WHERE status IN ('info_requested','info_submitted') ORDER BY name COLLATE NOCASE").all(),
-      assignments: db.prepare("SELECT applicant_id,product_id,status,updated_at FROM live_sample_assignments ORDER BY applicant_id,product_id").all(),
+      hosts: db.prepare("SELECT id,name,email,legal_name,status FROM live_host_applicants WHERE status='info_submitted' ORDER BY name COLLATE NOCASE").all(),
+      assignments: db.prepare(`SELECT a.applicant_id,a.product_id,a.status,a.updated_at FROM live_sample_assignments a
+        JOIN live_host_applicants h ON h.id=a.applicant_id WHERE h.status='info_submitted' ORDER BY a.applicant_id,a.product_id`).all(),
     });
   });
   app.put("/api/work/admin/live/samples/:id", async (c) => {

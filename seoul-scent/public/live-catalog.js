@@ -68,9 +68,9 @@
     const available=products.filter((p)=>p.status==="available" && (!query || `${p.name} ${p.brand}`.toLowerCase().includes(query)));
     sortRows(available,sort==="brand"?"brand":"name");
     const rows=available.slice(page*50,(page+1)*50);
-    root.innerHTML = `${stats([["선정 호스트",hosts.length],["정보 입력 완료",hosts.filter((h)=>h.status==="info_submitted").length],["공급 가능 제품",products.filter((p)=>p.status==="available").length],["배정된 샘플",assignments.length]])}
+    root.innerHTML = `${stats([["배정 가능 호스트",hosts.length],["배정 진행 호스트",new Set(assignments.map((a)=>a.applicant_id)).size],["공급 가능 제품",products.filter((p)=>p.status==="available").length],["배정된 샘플",assignments.length]])}
     <div class="catalog-layout"><section class="catalog-panel"><div class="catalog-panel-head"><h2>배정할 제품</h2><small>호스트당 최대 20개</small></div><div class="catalog-filters"><input id="catalog-search" placeholder="제품·브랜드 검색" value="${esc(query)}"><select id="catalog-sort">${opts([["name","제품명순"],["brand","브랜드순"]],sort)}</select></div><div class="catalog-table-wrap"><table class="catalog-table"><thead><tr><th>선택</th><th>제품</th><th>브랜드</th><th>공급가</th></tr></thead><tbody>${rows.length?rows.map((p)=>`<tr data-id="${p.id}"><td><input class="catalog-check" type="checkbox" data-id="${p.id}" ${selected.has(p.id)?'checked':''}></td><td><strong>${esc(p.name)}</strong></td><td>${esc(p.brand||"—")}</td><td>${money(p.supply_price)}</td></tr>`).join(""):`<tr><td class="catalog-empty" colspan="4">공급 가능으로 확인된 제품이 없습니다.</td></tr>`}</tbody></table></div><div class="catalog-footer"><span>${available.length}개 중 ${available.length?`${page*50+1}–${Math.min((page+1)*50,available.length)}`:'0'}개</span><div><button data-action="prev" ${page===0?'disabled':''}>이전</button> <button data-action="next" ${(page+1)*50>=available.length?'disabled':''}>다음</button></div></div></section>
-    <section class="catalog-panel catalog-side"><h3>호스트별 샘플 배정</h3><select class="catalog-host-select" id="catalog-host"><option value="">호스트 선택</option>${hosts.map((h)=>`<option value="${h.id}" ${h.id===hostId?'selected':''} ${h.status!=='info_submitted'?'disabled':''}>${esc(h.name)} · ${h.status==='info_submitted'?'정보 입력 완료':'입력 대기'}</option>`).join("")}</select>
+    <section class="catalog-panel catalog-side"><h3>호스트별 샘플 배정</h3><select class="catalog-host-select" id="catalog-host"><option value="">호스트 선택</option>${hosts.map((h)=>`<option value="${h.id}" ${h.id===hostId?'selected':''}>${esc(h.name)} · 정보 입력 완료</option>`).join("")}</select>
     <p>${host?`${esc(host.name)} · ${selected.size}/20개 선택`:'정보 입력이 완료된 호스트를 선택해 주세요.'}</p><div class="catalog-assigned">${current.length?`<ul>${current.map((a)=>{const p=products.find((x)=>x.id===a.product_id);return `<li><span>${esc(p?.name||'삭제된 제품')}</span><select class="catalog-sample-status" data-product="${a.product_id}">${opts([["planned","배정"],["shipped","발송"],["received","수령"]],a.status)}</select></li>`}).join("")}</ul>`:'배정된 제품이 없습니다.'}</div><button class="catalog-primary" data-action="assign" ${!host?'disabled':''}>선택한 제품 배정 저장</button><p class="catalog-note">발송·수령 상태도 이곳에서 바꿀 수 있습니다. 이미 발송한 제품은 배정에서 제거할 수 없습니다.</p></section></div>`;
   }
   function render() { if (tab==="suppliers") supplierPage(); else if (tab==="samples") samplePage(); else productPage(); }
@@ -78,7 +78,7 @@
     const catalog=await api("/api/work/admin/live/catalog"); suppliers=catalog.suppliers; products=catalog.products;
     if (tab==="samples") {
       const sample=await api("/api/work/admin/live/samples"); hosts=sample.hosts; assignments=sample.assignments;
-      if (!hostId || !hosts.some((h)=>h.id===hostId && h.status==="info_submitted")) hostId=hosts.find((h)=>h.status==="info_submitted")?.id||0;
+      if (!hostId || !hosts.some((h)=>h.id===hostId)) hostId=hosts[0]?.id||0;
       selected.clear(); for (const a of assignments) if (a.applicant_id===hostId) selected.add(a.product_id);
     }
     render();

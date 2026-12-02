@@ -42,7 +42,11 @@ test("live catalog imports products once and keeps supplier and sample controls 
     assert.equal(edited.status,200);
     db.prepare("INSERT INTO live_host_applicants(email,name,phone,source,status,created_at,updated_at) VALUES(?,?,?,'web','info_submitted',?,?)")
       .run("host@example.com","Test Host","01000000000",Date.now(),Date.now());
+    db.prepare("INSERT INTO live_host_applicants(email,name,phone,source,status,created_at,updated_at) VALUES(?,?,?,'web','info_requested',?,?)")
+      .run("waiting@example.com","Waiting Host","01000000001",Date.now(),Date.now());
     const hostId=(db.prepare("SELECT id FROM live_host_applicants WHERE email='host@example.com'").get() as any).id;
+    const sampleList=await req("/api/work/admin/live/samples","GET",admin);
+    assert.deepEqual((await sampleList.json() as any).hosts.map((host:any)=>host.id),[hostId]);
     assert.equal((await req(`/api/work/admin/live/samples/${hostId}`,"PUT",brand,{product_ids:[productId]})).status,403);
     assert.equal((await req(`/api/work/admin/live/samples/${hostId}`,"PUT",admin,{product_ids:[productId]})).status,200);
     assert.equal((db.prepare("SELECT COUNT(*) AS count FROM live_sample_assignments").get() as any).count,1);
