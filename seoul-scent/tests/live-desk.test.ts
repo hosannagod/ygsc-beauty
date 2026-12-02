@@ -1,0 +1,84 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { openDb, hashPassword } from "../src/seoul/db.js";
+import { createApp } from "../src/seoul/app.js";
+import { emailWorker } from "../src/seoul/email.js";
+
+test("live desk keeps applicants admin-only and emails selected people once", async () => {
+  const db = openDb(":memory:");
+  const app = createApp(db);
+  const pass = "Test-password-123!";
+  for (const [email, role] of [["admin@example.com", "admin"], ["brand@example.com", "brand"]])
+    db.prepare("INSERT INTO users(email,name,role,password_hash) VALUES(?,?,?,?)")
+      .run(email, role, role, hashPassword(pass));
+  const login = async (email: string) => {
+    const response = await app.request("/api/login", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email, password: pass }),
+    });
+    assert.equal(response.status, 200);
+    return response.headers.get("set-cookie")!.split(";")[0];
+  };
+  const adminCookie = await login("admin@example.com");
+  const brandCookie = await login("brand@example.com");
+  const request = (path: string, method = "GET", data?: unknown, cookie = "") => app.request(path, {
+    method, headers: { Cookie: cookie, ...(data ? { "Content-Type": "application/json" } : {}) },
+    body: data ? JSON.stringify(data) : undefined,
+  });
+  assert.equal((await request("/admin/live", "GET", undefined, brandCookie)).status, 403);
+  assert.equal((await request("/api/work/admin/live/applicants", "GET", undefined, brandCookie)).status, 403);
+  const imported = await request("/api/work/admin/live/applicants/import", "POST", {
+    rows: [{ name: "Amara Chen", email: "amara@example.com", phone: "01012345678", source: "google_forms_import", legacy_address: "서울시 테스트로 1" }],
+  }, adminCookie);
+  assert.equal(imported.status, 200, await imported.clone().text());
+  assert.deepEqual(await imported.json(), { added: 1, skipped: 0 });
+  const duplicate = await request("/api/work/admin/live/applicants/import", "POST", {
+    rows: [{ name: "Amara Chen", email: "AMARA@example.com", phone: "01012345678" }],
+  }, adminCookie);
+  assert.deepEqual(await duplicate.json(), { added: 0, skipped: 1 });
+  assert.equal((db.prepare("SELECT COUNT(*) AS n FROM live_host_email_outbox").get() as any).n, 0);
+  const env = {
+    EMAIL_PROVIDER: "brevo", EMAIL_FROM: "notifications@seoulscent.kr",
+    APP_ORIGIN: "https://seoul-scent.onrender.com", BREVO_API_KEY: "test-key", EMAIL_DAILY_LIMIT: "100",
+  };
+  const before = { ...process.env };
+  Object.assign(process.env, env);
+  try {
+    const selected = await request("/api/work/admin/live/applicants/1/select", "POST", {}, adminCookie);
+    assert.equal(selected.status, 200, await selected.clone().text());
+    assert.equal((db.prepare("SELECT COUNT(*) AS n FROM live_host_email_outbox").get() as any).n, 1);
+    assert.equal((await request("/api/work/admin/live/applicants/1/select", "POST", {}, brandCookie)).status, 403);
+    const row = db.prepare("SELECT primary_url FROM live_host_email_outbox WHERE applicant_id=1").get() as any;
+    const token = row.primary_url.split("/").pop();
+    const link = `/api/live/complete/${token}`;
+    assert.equal((await request(link)).status, 200);
+    const sends: string[] = [];
+    await emailWorker(db, env, async (_url, init) => {
+      sends.push(String(init?.body));
+      return new Response(JSON.stringify({ messageId: "test-message" }), { status: 201, headers: { "Content-Type": "application/json" } });
+    })();
+    assert.equal(sends.length, 1);
+    assert.match(sends[0], /Complete host details/);
+    assert.equal((db.prepare("SELECT status FROM live_host_email_outbox WHERE applicant_id=1").get() as any).status, "sent");
+    const details = {
+      legal_name: "Amara Chen", phone: "01012345678", postal_code: "12345", address: "서울특별시 테스트로 1",
+      address_detail: "101호", platform_account: "TikTok @amara", fixed_schedule: "월/수/금 20:00", terms_acknowledged: true,
+    };
+    const complete = await request(link, "POST", details);
+    assert.equal(complete.status, 200, await complete.clone().text());
+    assert.equal((await request(link)).status, 410);
+    assert.equal((await request(link, "POST", details)).status, 410);
+    const list = await request("/api/work/admin/live/applicants", "GET", undefined, adminCookie);
+    assert.equal(list.status, 200);
+    const applicant = ((await list.json()) as any).applicants[0];
+    assert.equal(applicant.status, "info_submitted");
+    assert.equal(applicant.shipping_address, "서울특별시 테스트로 1");
+    assert.equal(applicant.token_hash, undefined);
+  } finally {
+    for (const key of Object.keys(env)) {
+      if (before[key] === undefined) delete process.env[key];
+      else process.env[key] = before[key];
+    }
+    db.close();
+  }
+});

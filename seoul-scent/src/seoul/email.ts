@@ -318,7 +318,10 @@ export async function deliverEmail(row: any, env: Env, request: Fetch = fetch) {
       : "\n\nSeoul Scent\nThis email relates to a campaign you applied for. / 지원한 캠페인의 진행 안내입니다.");
   const campaignsUrl = new URL("/campaigns", config.origin).href;
   const campaignBroadcast = row.broadcast && row.body.split(/\r?\n/).some((line: string) => line.trim() === campaignsUrl);
-  const primary = actionUrl ? {
+  const primary = row.primary_url ? {
+    url: row.primary_url,
+    label: "Complete host details / 선별자 정보 입력하기",
+  } : actionUrl ? {
     url: actionUrl,
     label: campaignMail ? "Review campaign / 캠페인 확인하기" : "Open My Campaigns / 내 캠페인 열기",
   } : campaignBroadcast ? {
@@ -359,14 +362,16 @@ export function emailStatus(db: DB, env: Env = process.env) {
     attempts_last_24h: (db.prepare(`SELECT
       (SELECT COUNT(*) FROM email_attempts WHERE created_at>?) +
       (SELECT COUNT(*) FROM password_reset_mail_attempts WHERE created_at>?) +
-      (SELECT COUNT(*) FROM broadcast_email_attempts WHERE created_at>?) AS n`)
-      .get(Date.now() - 86400_000, Date.now() - 86400_000, Date.now() - 86400_000) as { n: number }).n,
+      (SELECT COUNT(*) FROM broadcast_email_attempts WHERE created_at>?) +
+      (SELECT COUNT(*) FROM live_host_email_outbox WHERE last_attempt>?) AS n`)
+      .get(Date.now() - 86400_000, Date.now() - 86400_000, Date.now() - 86400_000, Date.now() - 86400_000) as { n: number }).n,
     counts: db
       .prepare(
         "SELECT status,COUNT(*) AS count FROM email_outbox GROUP BY status",
       )
       .all(),
     broadcast_counts: db.prepare("SELECT status,COUNT(*) AS count FROM broadcast_email_outbox GROUP BY status").all(),
+    live_host_counts: db.prepare("SELECT status,COUNT(*) AS count FROM live_host_email_outbox GROUP BY status").all(),
     november_broadcast: db.prepare("SELECT CASE WHEN next_attempt<? THEN 'today' ELSE 'tomorrow' END AS batch,status,COUNT(*) AS count FROM broadcast_email_outbox WHERE event_key LIKE 'november-2026-invitation:%' GROUP BY batch,status").all(Date.parse("2026-11-05T00:00:00+09:00")),
     campaign_update_broadcast: db.prepare("SELECT CASE WHEN event_key LIKE 'campaign-update-2026-11-09:today:%' THEN 'today' ELSE 'tomorrow' END AS batch,status,COUNT(*) AS count FROM broadcast_email_outbox WHERE event_key LIKE 'campaign-update-2026-11-09:%' GROUP BY batch,status").all(),
     messages: db
@@ -403,9 +408,9 @@ export function emailWorker(
             OR user_id IN (SELECT id FROM users WHERE suspended_at>0))`).run();
         const recent = db
           .prepare(
-          "SELECT (SELECT COUNT(*) FROM email_attempts WHERE created_at>?) + (SELECT COUNT(*) FROM password_reset_mail_attempts WHERE created_at>?) + (SELECT COUNT(*) FROM broadcast_email_attempts WHERE created_at>?) AS n",
+          "SELECT (SELECT COUNT(*) FROM email_attempts WHERE created_at>?) + (SELECT COUNT(*) FROM password_reset_mail_attempts WHERE created_at>?) + (SELECT COUNT(*) FROM broadcast_email_attempts WHERE created_at>?) + (SELECT COUNT(*) FROM live_host_email_outbox WHERE last_attempt>?) AS n",
           )
-          .get(now - 86400_000, now - 86400_000, now - 86400_000) as any;
+          .get(now - 86400_000, now - 86400_000, now - 86400_000, now - 86400_000) as any;
         if (recent.n >= emailConfig(env).dailyLimit) return null;
         const row = db
           .prepare(
@@ -421,7 +426,21 @@ export function emailWorker(
           WHERE b.status='pending' AND b.next_attempt<=? AND u.role='influencer' AND u.suspended_at=0
           AND lower(u.email) NOT IN (SELECT email FROM blocked_emails)
           ORDER BY b.next_attempt,b.id LIMIT 1`).get(now) as any;
-        if (!broadcast) return null;
+        if (!broadcast) {
+          db.prepare("UPDATE live_host_email_outbox SET status='pending' WHERE status='sending' AND last_attempt<?").run(now - 15 * 60_000);
+          db.prepare(`UPDATE live_host_email_outbox SET status='failed',last_error='recipient_suppressed'
+            WHERE status IN ('pending','sending') AND lower(recipient) IN (SELECT email FROM blocked_emails)`).run();
+          db.prepare(`UPDATE live_host_email_outbox SET status='failed',last_error='expired_link'
+            WHERE status='pending' AND applicant_id IN
+              (SELECT id FROM live_host_applicants WHERE token_expires_at<=?)`).run(now);
+          const live = db.prepare(`SELECT e.* FROM live_host_email_outbox e JOIN live_host_applicants a ON a.id=e.applicant_id
+            WHERE e.status='pending' AND e.next_attempt<=? AND a.status='info_requested' AND a.token_expires_at>?
+            AND lower(e.recipient) NOT IN (SELECT email FROM blocked_emails)
+            ORDER BY e.next_attempt,e.id LIMIT 1`).get(now,now) as any;
+          if (!live) return null;
+          db.prepare("UPDATE live_host_email_outbox SET status='sending',attempts=attempts+1,last_attempt=? WHERE id=?").run(now, live.id);
+          return { ...live, attempts: live.attempts + 1, broadcast: true, live: true };
+        }
         db.prepare("UPDATE broadcast_email_outbox SET status='sending',recipient=?,attempts=attempts+1,last_attempt=? WHERE id=?")
           .run(broadcast.current_email, now, broadcast.id);
         db.prepare("INSERT INTO broadcast_email_attempts(email_id,created_at) VALUES(?,?)").run(broadcast.id, now);
@@ -429,8 +448,8 @@ export function emailWorker(
       });
       const row = claim();
       if (!row) return;
-      const outbox = row.broadcast ? "broadcast_email_outbox" : "email_outbox";
-      const suppressed = row.broadcast
+      const outbox = row.live ? "live_host_email_outbox" : row.broadcast ? "broadcast_email_outbox" : "email_outbox";
+      const suppressed = row.broadcast && !row.live
         ? db.prepare("SELECT 1 FROM users WHERE id=? AND suspended_at>0").get(row.user_id)
         : false;
       if (suppressed || db.prepare("SELECT 1 FROM blocked_emails WHERE email=lower(?)").get(row.recipient)) {

@@ -1,6 +1,7 @@
 import { language } from "./i18n.js";
 import { workspacePage } from "./workspace-view.js";
 import { registerWorkflow } from "./workflow-api.js";
+import { registerLiveDesk } from "./live-desk.js";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { getCookie, setCookie, deleteCookie } from "hono/cookie";
@@ -83,7 +84,10 @@ export function createApp(
         "/api/password-reset/request",
         "/api/password-reset/confirm",
         "/health",
+        "/live/apply",
       ].includes(c.req.path) &&
+      !c.req.path.startsWith("/live/complete/") &&
+      !c.req.path.startsWith("/api/live/") &&
       !c.req.path.startsWith("/assets/")
     ) {
       return c.req.path.startsWith("/api/")
@@ -626,6 +630,7 @@ export function createApp(
       });
     });
   registerWorkflow(app, db);
+  registerLiveDesk(app, db);
   app.onError((error, c) => {
     console.error("Request failed:", error.message);
     return c.json({ error: "요청을 처리하지 못했습니다." }, 500);

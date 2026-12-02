@@ -1,4 +1,5 @@
 import { initializeWorkflow } from "./workflow-db.js";
+import { initializeLiveDesk } from "./live-desk.js";
 import Database from "better-sqlite3";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
@@ -68,5 +69,6 @@ export function openDb(path: string) {
   if (!(db.prepare("PRAGMA table_info(users)").all() as { name: string }[]).some((column) => column.name === "suspended_at"))
     db.exec("ALTER TABLE users ADD COLUMN suspended_at INTEGER NOT NULL DEFAULT 0");
   initializeWorkflow(db);
+  initializeLiveDesk(db);
   return db;
 }

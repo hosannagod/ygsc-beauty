@@ -1,0 +1,193 @@
+import type { Hono } from "hono";
+import { createHash, randomBytes } from "node:crypto";
+import type { openDb, User } from "./db.js";
+import { emailConfig } from "./email.js";
+
+type DB = ReturnType<typeof openDb>;
+type App = Hono<{ Variables: { user: User | null } }>;
+const hash = (value: string) => createHash("sha256").update(value).digest("hex");
+const plain = (value: unknown, max = 200) =>
+  typeof value === "string" ? value.trim().slice(0, max) : "";
+const escape = (value: unknown) => String(value ?? "").replace(/[&<>"']/g, (char) =>
+  ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]!,);
+const emailValid = (value: string) => /^[^\s<>@,;]+@[^\s<>@,;]+\.[^\s<>@,;]+$/.test(value);
+const httpsUrl = (value: string) => {
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && !url.username && !url.password;
+  } catch { return false; }
+};
+const jsonBody = async (c: any) => {
+  const body = await c.req.json().catch(() => null);
+  return body && typeof body === "object" && !Array.isArray(body) ? body : null;
+};
+const admin = (c: any) => c.get("user")?.role === "admin";
+const error = (c: any, message: string, status = 400) => c.json({ error: message }, status);
+
+function shell(title: string, mode: string, content: string) {
+  return `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${escape(title)} · Seoul Scent</title><link rel="stylesheet" href="/assets/live-desk.css"><script src="/assets/live-desk.js" defer></script></head><body data-live-mode="${mode}">${content}</body></html>`;
+}
+function publicHeader() {
+  return `<header class="live-header"><a class="live-logo" href="/">SEOUL SCENT<small>CREATOR COMMERCE</small></a><span class="live-bilingual">KR · EN</span></header>`;
+}
+function applyPage() {
+  return shell("라이브커머스 호스트 지원", "apply", `${publicHeader()}<main class="live-form-page"><div class="live-eyebrow">LIVE COMMERCE · HOST APPLICATION</div><h1>당신의 채널에서<br>시작되는 K-커머스</h1><p class="live-lead">서울센트와 함께 K-뷰티·패션·푸드 제품을 소개할 라이브커머스 호스트를 모집합니다.<br>Apply to host K-lifestyle live commerce with Seoul Scent.</p><div class="live-steps"><i class="on"></i><i></i></div><div class="live-note"><strong>STEP 01 · 간편 지원</strong><p>선별된 분께 계약·배송 정보 입력 링크를 별도로 보내드립니다.<br>Selected applicants receive a separate link for contract and shipping details.</p></div><form id="live-apply-form"><div class="live-grid"><label>이름 / Name<input name="name" maxlength="80" required autocomplete="name"></label><label>이메일 / Email<input name="email" type="email" maxlength="254" required autocomplete="email"></label><label>연락처 / Phone<input name="phone" type="tel" maxlength="30" required autocomplete="tel"></label><label>활동 언어·타겟 국가 / Language & audience<input name="language_targets" maxlength="180" required placeholder="English · Indonesia"></label><label>주 활동 플랫폼 / Main platform<select name="platform" required><option value="">선택 / Select</option><option>TikTok</option><option>Instagram</option><option>YouTube</option><option>Other</option></select></label><label>채널 링크 / Channel URL<input name="channel_url" type="url" maxlength="500" required placeholder="https://..."></label><label>라이브 방송 경험 / Live experience<select name="experience" required><option value="">선택 / Select</option><option value="none">없음 / None</option><option value="1-5">1–5회</option><option value="6-10">6–10회</option><option value="10+">10회 이상</option></select></label><label>가능한 요일·시간 (KST) / Availability<input name="availability" maxlength="180" required placeholder="월/수/금 20:00–23:00"></label></div><label class="live-check"><input name="privacy_consent" type="checkbox" required><span>지원 검토와 연락을 위한 개인정보 수집·이용에 동의합니다. / I agree to the use of my information to review this application and contact me.</span></label><p class="live-help">이 단계에서는 샘플 배송 주소와 계약서용 본명을 받지 않습니다. / Shipping address and legal contract name are requested after selection.</p><p class="live-error" id="live-form-error" hidden></p><button class="live-primary" type="submit">지원서 제출하기 / Submit application →</button></form><div class="live-success" id="live-form-success" hidden><h2>신청이 완료되었습니다.</h2><p>검토 후 선별된 분께 다음 단계를 이메일로 안내드립니다.<br>Selected applicants will receive next steps by email.</p></div></main>`);
+}
+function completePage() {
+  return shell("선별자 정보 입력", "complete", `${publicHeader()}<main class="live-form-page"><div class="live-eyebrow">LIVE COMMERCE · NEXT STEP</div><div class="live-selected"><small>SELECTED APPLICANT · PRIVATE LINK</small><h1>다음 단계를 안내합니다.</h1><p>계약 검토와 샘플 배송 준비를 위한 정보를 입력해 주세요.<br>Please provide your contract and sample shipping details.</p></div><div class="live-steps"><i class="on"></i><i class="on"></i></div><p class="live-help" id="live-complete-recipient"></p><p class="live-error" id="live-complete-error" hidden></p><form id="live-complete-form" hidden><h2>계약·배송 정보 / Contract & shipping</h2><div class="live-grid"><label>계약서용 본명 / Legal full name<input name="legal_name" maxlength="80" required autocomplete="name" placeholder="외국인등록증·여권 표기대로"></label><label>한국 휴대전화 / Korean mobile<input name="phone" type="tel" maxlength="30" required autocomplete="tel"></label><label>우편번호 / Postal code<input name="postal_code" inputmode="numeric" pattern="[0-9]{5}" maxlength="5" required readonly></label><div><button class="live-address-button" id="live-address-search" type="button">⌕ 국내 주소 검색 / Search Korean address</button></div><label>기본 주소 / Address<input name="address" maxlength="250" required placeholder="검색한 주소가 표시됩니다" readonly></label><label>상세 주소 / Unit & detail<input name="address_detail" maxlength="150" required placeholder="동·호수까지 정확히 입력"></label><label>방송 플랫폼 및 계정 / Live account<input name="platform_account" maxlength="250" required placeholder="TikTok · @username"></label><label>고정 가능 요일·시간 (KST) / Fixed schedule<input name="fixed_schedule" maxlength="180" required placeholder="월/수/금 20:00–23:00"></label></div><div class="live-note"><strong>주요 운영 조건 / Key terms</strong><ul><li>주 3회 이상, 회당 3시간 이상 방송 / 3+ sessions per week, 3+ hours each</li><li>초기 샘플 20개 제품 / Initial allocation: 20 products</li><li>자택 방송으로 시작, 스튜디오 지원은 별도 협의 / Home-based initially</li><li>수수료 15% 시작, 상향 조건은 계약 시 확정 / Starting at 15%, subject to contract</li><li>초기 계약 기간 3개월 / Initial three-month term</li></ul></div><label class="live-check"><input name="terms_acknowledged" type="checkbox" required><span>위 운영 조건을 확인했습니다. 최종 조건은 별도 계약서에서 확인합니다. / I have reviewed the key terms; final terms are set out in the contract.</span></label><button class="live-primary" type="submit">정보 제출하기 / Submit details →</button></form><div class="live-success" id="live-complete-success" hidden><h2>정보가 접수되었습니다.</h2><p>운영팀이 확인한 뒤 계약을 별도로 안내드립니다.<br>Our team will review your details before sending a contract.</p></div></main>`);
+}
+function adminPage() {
+  return shell("라이브커머스 지원자", "admin", `<div class="live-admin"><aside class="live-sidebar"><a class="live-logo" href="/dashboard">SEOUL SCENT<small>ADMIN WORKSPACE</small></a><nav><a href="/dashboard">◈ &nbsp; 대시보드</a><a href="/campaigns">▤ &nbsp; 캠페인 관리</a><a href="/admin/users">♧ &nbsp; 인플루언서·등급관리</a><a class="active" href="/admin/live">◉ &nbsp; 라이브커머스</a></nav></aside><main class="live-admin-main"><div class="live-admin-top"><span>운영사 워크스페이스 / LIVE DESK</span><a href="/dashboard">대시보드로 돌아가기 ↗</a></div><div class="live-admin-heading"><div><div class="live-eyebrow">SEOUL SCENT · CREATOR COMMERCE</div><h1>라이브커머스 지원자</h1><p>신청·선별·추가 정보 입력을 한곳에서 관리합니다.</p></div><button id="live-copy-apply" type="button">공개 신청 링크 복사</button></div><div class="live-stats" id="live-stats"></div><div class="live-admin-grid"><section class="live-panel"><div class="live-panel-head"><h2>지원자 목록</h2><input id="live-search" placeholder="이름·이메일 검색" aria-label="지원자 검색"><select id="live-status-filter" aria-label="진행 상태"><option value="">전체 상태</option><option value="new">검토 대기</option><option value="hold">보류</option><option value="info_requested">정보 입력 대기</option><option value="info_submitted">정보 입력 완료</option><option value="rejected">미선별</option></select></div><div class="live-table-wrap"><table><thead><tr><th>지원자</th><th>언어·타겟</th><th>방송 채널</th><th>경험</th><th>상태</th><th>신청일</th></tr></thead><tbody id="live-rows"></tbody></table></div></section><section class="live-panel live-detail" id="live-detail"><p>지원자를 선택해 주세요.</p></section></div><p class="live-admin-foot" id="live-admin-message"></p></main></div><dialog id="live-mail-dialog"><div class="live-dialog-head"><h2>선별 안내 메일</h2><button type="button" id="live-dialog-close" aria-label="닫기">×</button></div><p>선별하면 이 내용의 이메일이 발송 대기열에 등록됩니다.</p><pre id="live-mail-preview"></pre><div class="live-dialog-actions"><button type="button" id="live-select-confirm">선별 및 메일 등록</button></div></dialog>`);
+}
+
+function selectionMail(name: string, link: string) {
+  const subject = "[Seoul Scent] Live Commerce Host — Next Step / 라이브커머스 다음 단계 안내";
+  const body = `Hello ${name},\n\nThank you for applying to become a Seoul Scent live commerce host. You have been selected to proceed to the next step.\n\nPlease use your private link within 7 days to provide your legal name, Korean shipping address, live account and preferred fixed streaming schedule. We will review your details before sending a contract. The initial sample allocation is 20 products; the final product list and terms will be confirmed separately.\n\n${link}\n\n한국어\n\n${name}님, 안녕하세요. 서울센트 라이브커머스 호스트 다음 단계 대상으로 선별되어 계약·배송 정보 입력을 안내드립니다.\n\n7일 이내에 전용 링크에서 계약서용 본명, 국내 샘플 배송지, 방송 계정과 고정 가능 방송 일정을 입력해 주세요. 확인 후 계약을 별도로 안내드립니다. 초기 샘플은 20개 제품부터 시작하며, 최종 제품 목록과 조건은 별도로 확정합니다.\n\n${link}\n\nSeoul Scent Team`;
+  return { subject, body };
+}
+
+export function initializeLiveDesk(db: DB) {
+  db.exec(`CREATE TABLE IF NOT EXISTS live_host_applicants (
+    id INTEGER PRIMARY KEY, email TEXT NOT NULL UNIQUE COLLATE NOCASE, name TEXT NOT NULL,
+    phone TEXT NOT NULL, language_targets TEXT NOT NULL DEFAULT '', platform TEXT NOT NULL DEFAULT '',
+    channel_url TEXT NOT NULL DEFAULT '', experience TEXT NOT NULL DEFAULT '', availability TEXT NOT NULL DEFAULT '',
+    notes TEXT NOT NULL DEFAULT '', legacy_address TEXT NOT NULL DEFAULT '', source TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'new' CHECK(status IN ('new','hold','rejected','info_requested','info_submitted')),
+    created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, consent_at INTEGER NOT NULL DEFAULT 0,
+    selected_at INTEGER NOT NULL DEFAULT 0, token_hash TEXT UNIQUE, token_expires_at INTEGER NOT NULL DEFAULT 0,
+    legal_name TEXT NOT NULL DEFAULT '', shipping_phone TEXT NOT NULL DEFAULT '', postal_code TEXT NOT NULL DEFAULT '',
+    shipping_address TEXT NOT NULL DEFAULT '', address_detail TEXT NOT NULL DEFAULT '',
+    platform_account TEXT NOT NULL DEFAULT '', fixed_schedule TEXT NOT NULL DEFAULT '', terms_acknowledged_at INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE INDEX IF NOT EXISTS live_host_status ON live_host_applicants(status,created_at);
+  CREATE TABLE IF NOT EXISTS live_host_email_outbox (
+    id INTEGER PRIMARY KEY, applicant_id INTEGER NOT NULL REFERENCES live_host_applicants(id),
+    recipient TEXT NOT NULL, subject TEXT NOT NULL, body TEXT NOT NULL, primary_url TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','sending','sent','failed')),
+    attempts INTEGER NOT NULL DEFAULT 0, next_attempt INTEGER NOT NULL, last_attempt INTEGER,
+    last_error TEXT NOT NULL DEFAULT '', provider_id TEXT NOT NULL DEFAULT '', sent_at INTEGER, created_at INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS live_host_email_pending ON live_host_email_outbox(status,next_attempt);`);
+}
+
+export function registerLiveDesk(app: App, db: DB) {
+
+  app.get("/live/apply", (c) => c.html(applyPage()));
+  app.get("/live/complete/:token", (c) => /^[a-f0-9]{64}$/.test(c.req.param("token")) ? c.html(completePage()) : c.notFound());
+  app.get("/admin/live", (c) => admin(c) ? c.html(adminPage()) : c.get("user") ? error(c, "접근 권한이 없습니다.", 403) : c.redirect("/login"));
+
+  app.post("/api/live/apply", async (c) => {
+    const b = await jsonBody(c);
+    if (!b) return error(c, "입력 내용을 확인해 주세요.");
+    const name = plain(b.name, 80), email = plain(b.email, 254).toLowerCase(), phone = plain(b.phone, 30);
+    const language = plain(b.language_targets, 180), platform = plain(b.platform, 30);
+    const channel = plain(b.channel_url, 500), experience = plain(b.experience, 30), availability = plain(b.availability, 180);
+    if (name.length < 2 || !emailValid(email) || !/^[+0-9 ()-]{8,30}$/.test(phone) || !language || !["TikTok","Instagram","YouTube","Other"].includes(platform) || !httpsUrl(channel) || !["none","1-5","6-10","10+"].includes(experience) || !availability || b.privacy_consent !== true)
+      return error(c, "필수 항목과 개인정보 동의를 확인해 주세요.");
+    if (db.prepare("SELECT 1 FROM blocked_emails WHERE email=?").get(email)) return error(c, "신청을 접수할 수 없습니다.", 403);
+    const now = Date.now();
+    db.prepare(`INSERT OR IGNORE INTO live_host_applicants(email,name,phone,language_targets,platform,channel_url,experience,availability,source,created_at,updated_at,consent_at)
+      VALUES(?,?,?,?,?,?,?,?,'web',?,?,?)`).run(email,name,phone,language,platform,channel,experience,availability,now,now,now);
+    return c.json({ success: true });
+  });
+
+  app.get("/api/live/complete/:token", (c) => {
+    const token = c.req.param("token");
+    if (!/^[a-f0-9]{64}$/.test(token)) return error(c, "유효하지 않은 링크입니다.", 404);
+    const row = db.prepare(`SELECT name,email FROM live_host_applicants
+      WHERE token_hash=? AND token_expires_at>? AND status='info_requested'`).get(hash(token),Date.now());
+    return row ? c.json({ applicant: row }) : error(c, "링크가 만료되었거나 이미 사용되었습니다.", 410);
+  });
+  app.post("/api/live/complete/:token", async (c) => {
+    const token = c.req.param("token"), b = await jsonBody(c);
+    if (!/^[a-f0-9]{64}$/.test(token) || !b) return error(c, "유효하지 않은 요청입니다.", 400);
+    const legal = plain(b.legal_name,80), phone = plain(b.phone,30), postal = plain(b.postal_code,5), address = plain(b.address,250), detail = plain(b.address_detail,150);
+    const platform = plain(b.platform_account,250), schedule = plain(b.fixed_schedule,180);
+    if (legal.length<2 || !/^[+0-9 ()-]{8,30}$/.test(phone) || !/^\d{5}$/.test(postal) || !/[가-힣]{2,}/.test(address) || !detail || !platform || !schedule || b.terms_acknowledged!==true)
+      return error(c,"계약·배송 정보와 운영 조건 확인을 완료해 주세요.");
+    const now = Date.now();
+    const result = db.prepare(`UPDATE live_host_applicants SET legal_name=?,shipping_phone=?,postal_code=?,shipping_address=?,address_detail=?,platform_account=?,fixed_schedule=?,terms_acknowledged_at=?,status='info_submitted',token_hash=NULL,token_expires_at=0,updated_at=?
+      WHERE token_hash=? AND token_expires_at>? AND status='info_requested'`).run(legal,phone,postal,address,detail,platform,schedule,now,now,hash(token),now);
+    return result.changes ? c.json({success:true}) : error(c,"링크가 만료되었거나 이미 사용되었습니다.",410);
+  });
+
+  app.get("/api/work/admin/live/applicants", (c) => {
+    if (!admin(c)) return error(c,"접근 권한이 없습니다.",403);
+    const rows = db.prepare(`SELECT a.id,a.email,a.name,a.phone,a.language_targets,a.platform,a.channel_url,
+      a.experience,a.availability,a.notes,a.legacy_address,a.source,a.status,a.created_at,a.updated_at,
+      a.selected_at,a.token_expires_at,a.legal_name,a.shipping_phone,a.postal_code,a.shipping_address,
+      a.address_detail,a.platform_account,a.fixed_schedule,a.terms_acknowledged_at,
+      u.id AS existing_user_id,e.status AS email_status,e.last_error AS email_error
+      FROM live_host_applicants a LEFT JOIN users u ON lower(u.email)=a.email AND u.role='influencer' AND u.suspended_at=0
+      LEFT JOIN live_host_email_outbox e ON e.id=(SELECT MAX(id) FROM live_host_email_outbox WHERE applicant_id=a.id)
+      ORDER BY a.created_at DESC,a.id DESC`).all();
+    return c.json({ applicants: rows, email_configured: emailConfig().configured });
+  });
+  app.post("/api/work/admin/live/applicants/import", async (c) => {
+    if (!admin(c)) return error(c,"접근 권한이 없습니다.",403);
+    const b = await jsonBody(c);
+    if (!Array.isArray(b?.rows) || b.rows.length>500) return error(c,"500건 이하의 신청 목록을 확인해 주세요.");
+    const now=Date.now();
+    let added=0, skipped=0;
+    try {
+      db.transaction(() => {
+        for (const raw of b.rows) {
+          const email=plain(raw?.email,254).toLowerCase(), name=plain(raw?.name,80), phone=plain(raw?.phone,30);
+          if (!emailValid(email) || name.length<2 || !phone) throw new Error("신청자의 이름·이메일·연락처를 확인해 주세요.");
+          if (db.prepare("SELECT 1 FROM blocked_emails WHERE email=?").get(email)) { skipped++; continue; }
+          const result=db.prepare(`INSERT OR IGNORE INTO live_host_applicants(email,name,phone,language_targets,platform,channel_url,experience,availability,notes,legacy_address,source,created_at,updated_at)
+            VALUES(?,?,?,?,?,?,?,?,?,?,'google_forms_import',?,?)`).run(email,name,phone,plain(raw.language_targets,180),plain(raw.platform,30),plain(raw.channel_url,500),plain(raw.experience,30),plain(raw.availability,180),plain(raw.notes,2000),plain(raw.legacy_address,500),Number(raw.created_at)||now,now);
+          if (result.changes) added++; else skipped++;
+        }
+        db.prepare("INSERT INTO admin_audit(actor_id,action,note,created_at) VALUES(?,'live_host_import',?,?)")
+          .run(c.get("user")!.id,JSON.stringify({added,skipped}),now);
+      })();
+    } catch(e) { return error(c,e instanceof Error?e.message:"가져오기에 실패했습니다."); }
+    return c.json({added,skipped});
+  });
+  app.post("/api/work/admin/live/applicants/:id/status", async (c) => {
+    if (!admin(c)) return error(c,"접근 권한이 없습니다.",403);
+    const id=Number(c.req.param("id")),b=await jsonBody(c),status=plain(b?.status,30);
+    if (!Number.isSafeInteger(id)||id<1||!["new","hold","rejected"].includes(status)) return error(c,"상태를 확인해 주세요.");
+    const now=Date.now();
+    const result=db.transaction(() => {
+      const update=db.prepare("UPDATE live_host_applicants SET status=?,updated_at=? WHERE id=? AND status IN ('new','hold','rejected')").run(status,now,id);
+      if (update.changes) db.prepare("INSERT INTO admin_audit(actor_id,action,note,created_at) VALUES(?,'live_host_status',?,?)")
+        .run(c.get("user")!.id,JSON.stringify({applicant_id:id,status}),now);
+      return update;
+    })();
+    return result.changes?c.json({success:true}):error(c,"변경 가능한 지원자를 찾을 수 없습니다.",409);
+  });
+  app.get("/api/work/admin/live/applicants/:id/email-preview", (c) => {
+    if (!admin(c)) return error(c,"접근 권한이 없습니다.",403);
+    const row=db.prepare("SELECT name,email,status FROM live_host_applicants WHERE id=?")
+      .get(Number(c.req.param("id"))) as any;
+    if (!row) return error(c,"지원자를 찾을 수 없습니다.",404);
+    const preview=selectionMail(row.name,"[선별 후 생성되는 개인별 정보 입력 링크]");
+    return c.json({recipient:row.email,subject:preview.subject,body:preview.body,email_configured:emailConfig().configured});
+  });
+  app.post("/api/work/admin/live/applicants/:id/select", (c) => {
+    if (!admin(c)) return error(c,"접근 권한이 없습니다.",403);
+    const id=Number(c.req.param("id"));
+    if (!Number.isSafeInteger(id)||id<1) return error(c,"지원자를 확인해 주세요.");
+    const config=emailConfig();
+    if (!config.configured) return error(c,"메일 발송 설정을 확인해 주세요.",503);
+    const now=Date.now(), token=randomBytes(32).toString("hex");
+    const row=db.prepare("SELECT id,name,email,status FROM live_host_applicants WHERE id=?").get(id) as any;
+    if (!row || !["new","hold","info_requested"].includes(row.status)) return error(c,"이미 처리했거나 찾을 수 없는 지원자입니다.",409);
+    if (db.prepare("SELECT 1 FROM blocked_emails WHERE email=?").get(row.email)) return error(c,"발송 제외 이메일입니다.",409);
+    const link=`${config.origin}/live/complete/${token}`;
+    const message=selectionMail(row.name,link);
+    db.transaction(() => {
+      const changed=db.prepare("UPDATE live_host_applicants SET status='info_requested',selected_at=?,token_hash=?,token_expires_at=?,updated_at=? WHERE id=? AND status IN ('new','hold','info_requested')")
+        .run(now,hash(token),now+7*86400_000,now,id);
+      if (!changed.changes) throw new Error("이미 처리한 지원자입니다.");
+      db.prepare("UPDATE live_host_email_outbox SET status='failed',last_error='replaced_by_new_link' WHERE applicant_id=? AND status='pending'").run(id);
+      db.prepare(`INSERT INTO live_host_email_outbox(applicant_id,recipient,subject,body,primary_url,next_attempt,created_at) VALUES(?,?,?,?,?,?,?)`)
+        .run(id,row.email,message.subject,message.body,link,now,now);
+      db.prepare("INSERT INTO admin_audit(actor_id,action,note,created_at) VALUES(?,'live_host_selected',?,?)")
+        .run(c.get("user")!.id,`applicant:${id}`,now);
+    })();
+    return c.json({success:true,email_status:"pending"});
+  });
+}

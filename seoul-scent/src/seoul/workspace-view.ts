@@ -32,6 +32,7 @@ export function workspacePage(user: User, lang: Language = "ko") {
     ...(user.role === "admin"
       ? [
           ["/admin/users", "♧", t("인플루언서·등급관리")],
+          ["/admin/live", "◉", "라이브커머스"],
           ["/admin/settings", "⚙", t("운영 정책")],
         ]
       : []),
