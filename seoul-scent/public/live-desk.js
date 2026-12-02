@@ -89,6 +89,9 @@
     return;
   }
   if (mode !== "admin") return;
+  const initialStatus = new URLSearchParams(location.search).get("status");
+  if (["new","hold","rejected","info_requested","info_submitted"].includes(initialStatus))
+    document.getElementById("live-status-filter").value = initialStatus;
   let applicants = [], currentId = null, emailConfigured = false;
   const labels = { new: "검토 대기", hold: "보류", rejected: "미선별", info_requested: "정보 입력 대기", info_submitted: "정보 입력 완료" };
   const msg = (value, isError = false) => {
@@ -164,6 +167,7 @@
     emailConfigured = result.email_configured;
     if (!currentId && applicants.length) currentId = applicants[0].id;
     render();
+    if (initialStatus) document.querySelector(".live-panel-head").scrollIntoView({block:"start"});
     if (!emailConfigured) msg("선별 메일 발송 설정을 확인해 주세요. 메일이 설정되면 선별 버튼을 사용할 수 있습니다.", true);
   }
   document.getElementById("live-copy-apply").addEventListener("click", async () => {
