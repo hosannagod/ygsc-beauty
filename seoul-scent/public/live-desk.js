@@ -132,9 +132,10 @@
   function render() {
     const counts = { all: applicants.length, new: 0, info_requested: 0, info_submitted: 0 };
     for (const a of applicants) if (a.status in counts) counts[a.status]++;
+    const selectedStatus = document.getElementById("live-status-filter").value;
     document.getElementById("live-stats").innerHTML = [
-      ["전체 지원자",counts.all],["검토 대기",counts.new],["정보 입력 대기",counts.info_requested],["정보 입력 완료",counts.info_submitted],
-    ].map(([label,value])=>`<div class="live-stat"><span>${label}</span><strong>${value}명</strong></div>`).join("");
+      ["지원자",counts.all,""],["대기 인원",counts.new,"new"],["정보 입력 대기 (선정자)",counts.info_requested,"info_requested"],["정보 입력 완료",counts.info_submitted,"info_submitted"],
+    ].map(([label,value,status])=>`<button class="live-stat${selectedStatus===status?' active':''}" type="button" data-status="${status}" aria-pressed="${selectedStatus===status}" aria-label="${label} ${value}명 보기"><span>${label}</span><strong>${value}명</strong></button>`).join("");
     const q = document.getElementById("live-search").value.trim().toLowerCase();
     const status = document.getElementById("live-status-filter").value;
     const experience = document.getElementById("live-experience-filter").value;
@@ -153,6 +154,7 @@
       }
       return b.created_at - a.created_at || b.id - a.id;
     });
+    if (!visible.some((a) => a.id === currentId)) currentId = visible[0]?.id ?? null;
     document.getElementById("live-rows").innerHTML = visible.length ? visible.map((a)=>`<tr data-id="${a.id}" class="${a.id===currentId?'selected':''}"><td><strong>${esc(a.name)}</strong>${esc(a.email)}</td><td>${esc(a.language_targets)}</td><td>${esc(a.platform)}</td><td>${esc(a.experience)}</td><td><span class="live-badge ${esc(a.status)}">${esc(labels[a.status]||a.status)}</span></td><td>${date(a.created_at)}</td></tr>`).join("") : `<tr><td colspan="6">해당하는 지원자가 없습니다.</td></tr>`;
     detail();
   }
@@ -167,6 +169,16 @@
   document.getElementById("live-copy-apply").addEventListener("click", async () => {
     await navigator.clipboard.writeText(`${location.origin}/live/apply`);
     msg("공개 신청 링크를 복사했습니다.");
+  });
+  document.getElementById("live-stats").addEventListener("click", (event) => {
+    const card = event.target.closest("button[data-status]");
+    if (!card) return;
+    document.getElementById("live-status-filter").value = card.dataset.status;
+    document.getElementById("live-search").value = "";
+    document.getElementById("live-experience-filter").value = "";
+    currentId = null;
+    render();
+    document.querySelector(".live-panel-head").scrollIntoView({ behavior: "smooth", block: "start" });
   });
   document.getElementById("live-search").addEventListener("input", render);
   document.getElementById("live-status-filter").addEventListener("change", render);
