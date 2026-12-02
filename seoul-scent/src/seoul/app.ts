@@ -2,6 +2,7 @@ import { language } from "./i18n.js";
 import { workspacePage } from "./workspace-view.js";
 import { registerWorkflow } from "./workflow-api.js";
 import { registerLiveDesk } from "./live-desk.js";
+import { registerLiveCatalog } from "./live-catalog.js";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { getCookie, setCookie, deleteCookie } from "hono/cookie";
@@ -631,6 +632,7 @@ export function createApp(
     });
   registerWorkflow(app, db);
   registerLiveDesk(app, db);
+  registerLiveCatalog(app, db);
   app.onError((error, c) => {
     console.error("Request failed:", error.message);
     return c.json({ error: "요청을 처리하지 못했습니다." }, 500);
