@@ -10,7 +10,7 @@ const escapeHtml = (value: string) => value.replace(/[&<>"']/g, (char) => ({
   "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
 })[char]!);
 
-function emailHtml(text: string, primary?: { url: string; label: string }) {
+function emailHtml(text: string, primary?: { url: string; label: string }, liveHost = false) {
   const visibleText = primary
     ? text.split("\n").filter((line) => {
         const value = line.trim();
@@ -37,6 +37,15 @@ function emailHtml(text: string, primary?: { url: string; label: string }) {
   const button = primary
     ? `<p style="margin:24px 0"><a href="${escapeHtml(primary.url)}" style="display:inline-block;background:#28523d;color:#ffffff;padding:12px 18px;border-radius:6px;text-decoration:none;font-weight:600">${escapeHtml(primary.label)}</a></p>`
     : "";
+  if (liveHost && primary) {
+    const englishAt = visibleText.indexOf("[English Notice]");
+    if (englishAt >= 0) {
+      const korean = visibleText.slice(0, englishAt).trim();
+      const english = visibleText.slice(englishAt).trim();
+      const action = (label: string) => `<p style="margin:20px 0 28px"><a href="${escapeHtml(primary.url)}" style="display:inline-block;background:#28523d;color:#ffffff;padding:12px 18px;border-radius:6px;text-decoration:none;font-weight:600">${escapeHtml(label)}</a></p>`;
+      return `<!doctype html><html><body><div style="font-family:Arial,sans-serif;line-height:1.6;color:#1f312b">${render(korean)}${action("선별자 정보 입력하기 / Complete host details")}<hr style="border:0;border-top:1px solid #d9e2d9;margin:28px 0">${render(english)}${action("Complete host details / 선별자 정보 입력하기")}</div></body></html>`;
+    }
+  }
   return `<!doctype html><html><body><div style="font-family:Arial,sans-serif;line-height:1.6;color:#1f312b">${render(message)}${button}${footer < 0 ? "" : render(visibleText.slice(footer))}</div></body></html>`;
 }
 
@@ -343,7 +352,7 @@ export async function deliverEmail(row: any, env: Env, request: Fetch = fetch) {
         ...(config.replyTo ? { replyTo: { email: config.replyTo } } : {}),
         subject: row.subject,
         textContent: text,
-        htmlContent: emailHtml(text, primary),
+        htmlContent: emailHtml(text, primary, row.live === true),
       }),
     }),
   );

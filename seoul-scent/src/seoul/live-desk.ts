@@ -34,8 +34,17 @@ function adminPage() {
   return shell("라이브커머스 지원자", "admin", `<div class="live-admin"><aside class="live-sidebar"><a class="live-logo" href="/dashboard">SEOUL SCENT<small>ADMIN WORKSPACE</small></a><nav><a href="/dashboard">◈ &nbsp; 대시보드</a><a href="/campaigns">▤ &nbsp; 캠페인 관리</a><a href="/admin/users">♧ &nbsp; 인플루언서·등급관리</a><a class="active" href="/admin/live">◉ &nbsp; 라이브커머스</a></nav></aside><main class="live-admin-main"><div class="live-admin-top"><span>운영사 워크스페이스 / LIVE DESK</span><a href="/dashboard">대시보드로 돌아가기 ↗</a></div><div class="live-admin-heading"><div><div class="live-eyebrow">SEOUL SCENT · CREATOR COMMERCE</div><h1>라이브커머스 지원자</h1><p>신청·선별·추가 정보 입력을 한곳에서 관리합니다.</p></div><button id="live-copy-apply" type="button">공개 신청 링크 복사</button></div><div class="live-stats" id="live-stats"></div><div class="live-admin-grid"><section class="live-panel"><div class="live-panel-head"><h2>지원자 목록</h2><input id="live-search" placeholder="이름·이메일 검색" aria-label="지원자 검색"><select id="live-status-filter" aria-label="진행 상태"><option value="">전체 상태</option><option value="new">검토 대기</option><option value="hold">보류</option><option value="info_requested">정보 입력 대기</option><option value="info_submitted">정보 입력 완료</option><option value="rejected">미선별</option></select><select id="live-experience-filter" aria-label="방송 경험"><option value="">경험 전체</option><option value="10+">10회 이상</option><option value="6-10">6~10회</option><option value="1-5">1~5회</option><option value="none">경험 없음</option><option value="unknown">미입력</option></select><select id="live-experience-sort" aria-label="지원자 정렬"><option value="recent">최신 신청순</option><option value="most">경험 많은 순</option><option value="least">경험 적은 순</option></select></div><div class="live-table-wrap"><table><thead><tr><th>지원자</th><th>언어·타겟</th><th>방송 채널</th><th>경험</th><th>상태</th><th>신청일</th></tr></thead><tbody id="live-rows"></tbody></table></div></section><section class="live-panel live-detail" id="live-detail"><p>지원자를 선택해 주세요.</p></section></div><p class="live-admin-foot" id="live-admin-message"></p></main></div><dialog id="live-mail-dialog"><div class="live-dialog-head"><h2>선별 안내 메일</h2><button type="button" id="live-dialog-close" aria-label="닫기">×</button></div><p>선별하면 이 내용의 이메일이 발송 대기열에 등록됩니다.</p><pre id="live-mail-preview"></pre><div class="live-dialog-actions"><button type="button" id="live-select-confirm">선별 및 메일 등록</button></div></dialog>`);
 }
 
-function selectionMail(name: string, link: string) {
+function selectionDeadline(now: number) {
+  const sunday = Date.parse("2026-12-06T23:59:00+09:00");
+  return now <= sunday ? sunday : now + 7 * 86400_000;
+}
+
+function selectionMail(name: string, link: string, deadline = selectionDeadline(Date.now())) {
   const subject = "[SEOUL SCENT] 라이브커머스 크리에이터(호스트) 최종 선정 안내 / Live Commerce Host Selection Notice";
+  const koreanParts = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", year: "numeric", month: "numeric", day: "numeric", weekday: "long", hour: "numeric", minute: "2-digit", hour12: false }).formatToParts(deadline);
+  const ko = (type: string) => koreanParts.find((part) => part.type === type)?.value || "";
+  const koreanDeadline = `${ko("year")}년 ${ko("month")}월 ${ko("day")}일 (${ko("weekday")}) ${ko("hour")}:${ko("minute")}`;
+  const englishDeadline = new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Seoul", year: "numeric", month: "long", day: "numeric", weekday: "long", hour: "numeric", minute: "2-digit", hour12: false }).format(deadline);
   const body = `[국문 안내]
 
 ${name}님, 안녕하세요. SEOUL SCENT(서울센트)입니다.
@@ -51,7 +60,10 @@ ${name}님, 안녕하세요. SEOUL SCENT(서울센트)입니다.
 초기 방송은 자택에서 진행합니다. 판매량이 늘어나면 서울 마곡 스튜디오 및 전담 인력 지원을 검토합니다. 호스트 수수료는 판매가 기준 15%부터 시작하며, 성과에 따른 상향은 최대 30% 범위에서 협의합니다. 구체적인 정산 기준은 계약서에서 확정합니다.
 
 4. 다음 단계
-아래 개인별 링크에서 7일 이내에 계약서용 본명, 연락처, 샘플 수령 주소, 방송 플랫폼과 희망 고정 시간대를 입력해 주세요. 내용을 확인한 뒤 3개월 계약서를 별도로 안내드립니다. 계약 체결과 방송·제품 일정 확정 후 방송을 시작합니다.
+${koreanDeadline} (한국시간)까지 아래 개인별 링크에서 계약서용 본명, 연락처, 샘플 수령 주소, 방송 플랫폼과 희망 고정 시간대를 입력해 주세요. 내용을 확인한 뒤 3개월 계약서를 별도로 안내드립니다. 계약 체결과 방송·제품 일정 확정 후 방송을 시작합니다.
+
+선별자 정보 입력하기 / Complete host details
+${link}
 
 문의: hosannagod@gmail.com / 카카오톡: bangbae3dong
 
@@ -70,12 +82,12 @@ The initial allocation starts with 20 products. We can discuss expanding the lin
 Broadcasts begin from home. As sales grow, we may discuss support from a professional studio and dedicated staff in Magok, Seoul. Host commission starts at 15% of the selling price, with increases of up to 30% subject to performance and agreement. The settlement basis will be confirmed in the contract.
 
 4. Next steps
-Within seven days, use your private link to provide your legal name, phone number, Korean sample shipping address, live platform and preferred fixed schedule. We will review the details and then send a separate three-month contract. Broadcasting begins after the contract, schedule and products are confirmed.
+Please use your private link by ${englishDeadline} KST to provide your legal name, phone number, Korean sample shipping address, live platform and preferred fixed schedule. We will review the details and then send a separate three-month contract. Broadcasting begins after the contract, schedule and products are confirmed.
+
+Complete host details / 선별자 정보 입력하기
+${link}
 
 Contact: hosannagod@gmail.com / KakaoTalk: bangbae3dong
-
-Complete host details / 선별자 정보 입력:
-${link}
 
 SEOUL SCENT Team`;
   return { subject, body };
@@ -217,10 +229,11 @@ export function registerLiveDesk(app: App, db: DB) {
     if (!row || !["new","hold","info_requested"].includes(row.status)) return error(c,"이미 처리했거나 찾을 수 없는 지원자입니다.",409);
     if (db.prepare("SELECT 1 FROM blocked_emails WHERE email=?").get(row.email)) return error(c,"발송 제외 이메일입니다.",409);
     const link=`${config.origin}/live/complete/${token}`;
-    const message=selectionMail(row.name,link);
+    const deadline=selectionDeadline(now);
+    const message=selectionMail(row.name,link,deadline);
     db.transaction(() => {
       const changed=db.prepare("UPDATE live_host_applicants SET status='info_requested',selected_at=?,token_hash=?,token_expires_at=?,updated_at=? WHERE id=? AND status IN ('new','hold','info_requested')")
-        .run(now,hash(token),now+7*86400_000,now,id);
+        .run(now,hash(token),deadline,now,id);
       if (!changed.changes) throw new Error("이미 처리한 지원자입니다.");
       db.prepare("UPDATE live_host_email_outbox SET status='failed',last_error='replaced_by_new_link' WHERE applicant_id=? AND status='pending'").run(id);
       db.prepare(`INSERT INTO live_host_email_outbox(applicant_id,recipient,subject,body,primary_url,next_attempt,created_at) VALUES(?,?,?,?,?,?,?)`)
