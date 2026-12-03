@@ -57,7 +57,8 @@ ${name}님, 안녕하세요. SEOUL SCENT(서울센트)입니다.
 초기에는 20개 제품부터 시작합니다. 판매 성과와 1개월 이상 안정적인 방송 운영을 확인한 뒤, 제품 확대를 협의할 수 있습니다. 제품 카탈로그와 품목 선택 방법은 별도로 안내드립니다.
 
 3. 방송 환경 및 수익 쉐어
-초기 방송은 자택에서 진행합니다. 판매량이 늘어나면 서울 마곡 스튜디오 및 전담 인력 지원을 검토합니다. 호스트 수수료는 판매가 기준 15%부터 시작하며, 성과에 따른 상향은 최대 30% 범위에서 협의합니다. 구체적인 정산 기준은 계약서에서 확정합니다.
+초기 방송은 자택에서 진행합니다. 판매량이 늘어나면 서울 마곡 스튜디오 및 전담 인력 지원을 검토합니다.
+고정급여나 기본급은 지급되지 않습니다. 호스트 보상은 제품 판매 성과에 따른 수익 쉐어 방식으로, 판매가 기준 15%부터 시작하며 성과와 상호 합의에 따라 최대 30%까지 협의합니다. 정산 대상 매출과 취소·반품·세금 처리 등 구체적인 기준은 계약서에서 확정합니다.
 
 4. 다음 단계
 ${koreanDeadline} (한국시간)까지 아래 개인별 링크에서 계약서용 본명, 연락처, 샘플 수령 주소, 방송 플랫폼과 희망 고정 시간대를 입력해 주세요. 내용을 확인한 뒤 3개월 계약서를 별도로 안내드립니다. 계약 체결과 방송·제품 일정 확정 후 방송을 시작합니다.
@@ -79,7 +80,8 @@ The standard schedule is at least three live sessions per week, for at least thr
 The initial allocation starts with 20 products. We can discuss expanding the lineup after sales results and at least one month of consistent broadcasts. We will share the product catalog and selection process separately.
 
 3. Broadcast setup and revenue share
-Broadcasts begin from home. As sales grow, we may discuss support from a professional studio and dedicated staff in Magok, Seoul. Host commission starts at 15% of the selling price, with increases of up to 30% subject to performance and agreement. The settlement basis will be confirmed in the contract.
+Broadcasts begin from home. As sales grow, we may discuss support from a professional studio and dedicated staff in Magok, Seoul.
+There is no fixed salary or base pay. Host compensation is a share of product sales: 15% of the selling price to start, with increases up to 30% subject to performance and mutual agreement. Eligible sales, cancellations, returns and tax treatment will be defined in the contract.
 
 4. Next steps
 Please use your private link by ${englishDeadline} KST to provide your legal name, phone number, Korean sample shipping address, live platform and preferred fixed schedule. We will review the details and then send a separate three-month contract. Broadcasting begins after the contract, schedule and products are confirmed.

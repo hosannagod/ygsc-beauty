@@ -48,6 +48,8 @@ test("live desk keeps applicants admin-only and emails selected people once", as
   const copy = (await preview.json()) as any;
   assert.match(copy.subject, /최종 선정 안내/);
   assert.match(copy.body, /20개 제품/);
+  assert.match(copy.body, /고정급여나 기본급은 지급되지 않습니다/);
+  assert.match(copy.body, /There is no fixed salary or base pay/);
   assert.match(copy.body, /three live sessions per week/);
   assert.match(copy.body, /hosannagod@gmail.com/);
   assert.doesNotMatch(copy.body, /30개 품목/);
