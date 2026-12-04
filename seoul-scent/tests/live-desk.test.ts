@@ -91,6 +91,20 @@ test("live desk keeps applicants admin-only and emails selected people once", as
     assert.equal((sent.htmlContent.match(/<a href="https:\/\/seoul-scent\.onrender\.com\/live\/complete\//g) || []).length, 2);
     assert.equal((sent.textContent.match(/https:\/\/seoul-scent\.onrender\.com\/live\/complete\//g) || []).length, 2);
     assert.equal((db.prepare("SELECT status FROM live_host_email_outbox WHERE applicant_id=1").get() as any).status, "sent");
+    const scheduledAt = Date.now() + 3600_000;
+    const deadlineAt = scheduledAt + 4 * 86400_000;
+    const reminder = {
+      applicant_ids: [1], expected_emails: ["amara@example.com"], scheduled_at: scheduledAt, deadline_at: deadlineAt,
+      subject: "[Seoul Scent] Final host reminder", body: "[국문 안내]\n{{NAME}}님, 오늘까지 입력해 주세요.\n{{LINK}}\n[English Notice]\nPlease complete today.\n{{LINK}}",
+    };
+    assert.equal((await request("/api/work/admin/live/reminders", "POST", reminder, brandCookie)).status, 403);
+    const reminderPreview = await request("/api/work/admin/live/reminders", "POST", reminder, adminCookie);
+    assert.equal(reminderPreview.status, 200);
+    assert.equal(((await reminderPreview.json()) as any).count, 1);
+    const reminderQueued = await request("/api/work/admin/live/reminders", "POST", {...reminder,dry_run:false}, adminCookie);
+    assert.equal(reminderQueued.status, 200, await reminderQueued.clone().text());
+    assert.equal((db.prepare("SELECT token_expires_at FROM live_host_applicants WHERE id=1").get() as any).token_expires_at, deadlineAt);
+    assert.equal((await request("/api/work/admin/live/reminders", "POST", {...reminder,dry_run:false}, adminCookie)).status, 409);
     const details = {
       legal_name: "Amara Chen", phone: "01012345678", postal_code: "12345", address: "서울특별시 테스트로 1",
       address_detail: "101호", platform_account: "TikTok @amara", fixed_schedule: "월/수/금 20:00", terms_acknowledged: true,

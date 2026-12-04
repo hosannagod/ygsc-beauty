@@ -245,4 +245,47 @@ export function registerLiveDesk(app: App, db: DB) {
     })();
     return c.json({success:true,email_status:"pending"});
   });
+  app.post("/api/work/admin/live/reminders", async (c) => {
+    if (!admin(c)) return error(c,"접근 권한이 없습니다.",403);
+    if (!emailConfig().configured) return error(c,"메일 발송 설정을 확인해 주세요.",503);
+    const b=await jsonBody(c), now=Date.now();
+    const ids=Array.isArray(b?.applicant_ids) ? b.applicant_ids.map(Number) : [];
+    const emails=Array.isArray(b?.expected_emails) ? b.expected_emails : [];
+    const scheduled=Number(b?.scheduled_at), deadline=Number(b?.deadline_at);
+    const subject=plain(b?.subject,180), template=plain(b?.body,6000);
+    if (!ids.length || ids.length>100 || new Set(ids).size!==ids.length || ids.some((id:number)=>!Number.isSafeInteger(id)||id<1) ||
+        emails.length!==ids.length || !subject || !template.includes("{{NAME}}") || !template.includes("{{LINK}}") ||
+        !Number.isSafeInteger(scheduled) || scheduled<now+60000 || scheduled>now+7*86400000 ||
+        !Number.isSafeInteger(deadline) || deadline<=scheduled || deadline>now+14*86400000)
+      return error(c,"발송 대상·예약 시간·메일 내용을 확인해 주세요.");
+    const recipients=[] as {id:number;name:string;email:string;link:string;expires:number}[];
+    for (let i=0;i<ids.length;i++) {
+      const row=db.prepare(`SELECT a.id,a.name,a.email,a.phone,a.status,a.token_hash,a.token_expires_at,
+        e.primary_url AS link,e.status AS email_status FROM live_host_applicants a
+        LEFT JOIN live_host_email_outbox e ON e.id=(SELECT MAX(id) FROM live_host_email_outbox WHERE applicant_id=a.id)
+        WHERE a.id=?`).get(ids[i]) as any;
+      const phone=String(row?.phone||"").replace(/\D/g,"");
+      if (!row || row.status!=="info_requested" || !row.token_hash || !row.link || row.email_status!=="sent" ||
+          !((phone.length===11&&phone.startsWith("010"))||(phone.length===12&&phone.startsWith("8210"))) ||
+          row.email.toLowerCase()!==String(emails[i]).toLowerCase() ||
+          db.prepare("SELECT 1 FROM blocked_emails WHERE email=?").get(row.email.toLowerCase()) ||
+          db.prepare("SELECT 1 FROM live_host_email_outbox WHERE applicant_id=? AND subject=?").get(row.id,subject))
+        return error(c,"대상 상태·연락처·중복 발송 여부가 변경됐습니다. 명단을 다시 확인해 주세요.",409);
+      recipients.push({id:row.id,name:row.name,email:row.email,link:row.link,expires:row.token_expires_at});
+    }
+    if (b?.dry_run!==false) return c.json({count:recipients.length,recipients:recipients.map(({id,name,email})=>({id,name,email})),subject,body:template,scheduled_at:scheduled,deadline_at:deadline});
+    db.transaction(() => {
+      const extend=db.prepare("UPDATE live_host_applicants SET token_expires_at=?,updated_at=? WHERE id=? AND status='info_requested' AND token_hash IS NOT NULL");
+      const insert=db.prepare(`INSERT INTO live_host_email_outbox(applicant_id,recipient,subject,body,primary_url,next_attempt,created_at)
+        VALUES(?,?,?,?,?,?,?)`);
+      for (const row of recipients) {
+        if (row.expires<deadline && !extend.run(deadline,now,row.id).changes) throw new Error("정보 입력 상태가 변경됐습니다.");
+        const message=template.replaceAll("{{NAME}}",row.name).replaceAll("{{LINK}}",row.link);
+        insert.run(row.id,row.email,subject,message,row.link,scheduled,now);
+      }
+      db.prepare("INSERT INTO admin_audit(actor_id,action,note,created_at) VALUES(?,'live_host_reminders_scheduled',?,?)")
+        .run(c.get("user")!.id,JSON.stringify({ids,scheduled_at:scheduled,deadline_at:deadline}),now);
+    })();
+    return c.json({scheduled:recipients.length,scheduled_at:scheduled,deadline_at:deadline});
+  });
 }
