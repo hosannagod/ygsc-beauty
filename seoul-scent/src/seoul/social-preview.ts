@@ -2,12 +2,12 @@ import type { Language } from "./i18n.js";
 
 // Public site branding only: never include account or campaign details here.
 export function socialPreview(lang: Language = "ko") {
-  const origin = "https://www.seoulscent.kr";
+  const origin = "https://seoul-scent.onrender.com";
   const title = "Seoul Scent | K-Beauty. Global Creators.";
   const description = lang === "en"
     ? "Connect K-Beauty brands with global creators. Discover campaigns and create together with Seoul Scent."
     : "K-뷰티 브랜드와 글로벌 크리에이터를 연결하는 Seoul Scent. 캠페인을 만나고 함께 콘텐츠를 만들어 보세요.";
-  const image = `${origin}/assets/seoul-scent-share.png?v=1`;
+  const image = `${origin}/assets/seoul-scent-share.png?v=2`;
   return `<meta name="description" content="${description}">
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="Seoul Scent">
