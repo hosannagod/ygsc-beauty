@@ -1956,3 +1956,19 @@ dialog.influencer-detail {
 }
 
 .certificate-projects{margin:12px 0 20px;padding-left:22px;display:grid;gap:8px;line-height:1.55}.certificate-projects li{overflow-wrap:anywhere}.certificate-admin{margin:20px 0}.certificate-admin h3{margin-top:0}
+
+.campaign-card.live-host-card{padding:0;overflow:hidden;border-color:#a6c2ab;display:flex;flex-direction:column;box-shadow:0 10px 28px #19442f12}
+.live-host-banner{position:relative;min-height:154px;background:linear-gradient(105deg,#173e30,#2f684b 70%,#81a487);color:#fff;padding:21px 24px;overflow:hidden}
+.live-host-banner>span{position:relative;z-index:1;display:block;font-size:10px;font-weight:800;letter-spacing:.17em;color:#d5e9d7}
+.live-host-banner>strong{position:relative;z-index:1;display:block;font-size:28px;line-height:1.15;letter-spacing:-.05em;margin-top:19px}
+.live-host-banner>img{position:absolute;right:0;top:0;width:37%;height:100%;object-fit:cover;object-position:55% 43%;opacity:.95}
+.live-host-content{display:flex;flex-direction:column;flex:1;padding:20px 24px 23px}
+.live-host-badge{display:inline-block;border-radius:20px;background:#e6f3e8;color:#28523d;padding:6px 10px;font-size:11px;font-weight:800}
+.live-host-content h3{font-size:20px;line-height:1.35;margin:14px 0 5px}
+.live-host-description{font-size:13px;color:#61766a;line-height:1.55;margin:9px 0 0}
+.live-host-terms{display:flex;flex-wrap:wrap;gap:6px;margin:18px 0}
+.live-host-terms span{background:#f0f5ed;color:#42624d;border-radius:6px;font-size:11px;padding:6px 8px}
+.live-host-terms span:last-child{background:#f6f1e9;color:#6d624c}
+.live-host-action{display:flex;align-items:center;justify-content:space-between;margin-top:auto;padding:13px 15px;border-radius:8px;background:#28523d;color:#fff;font-size:13px;font-weight:800;text-decoration:none}
+.live-host-action:hover,.live-host-action:focus-visible{background:#1d3f2d;color:#fff}
+@media(max-width:600px){.live-host-banner{min-height:132px;padding:17px 18px}.live-host-banner>span{font-size:9px}.live-host-banner>strong{font-size:22px;margin-top:17px}.live-host-banner>img{width:32%}.live-host-content{padding:16px 18px 19px}.live-host-content h3{font-size:18px}.live-host-description{font-size:12px}}

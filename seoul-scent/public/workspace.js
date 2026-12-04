@@ -340,6 +340,18 @@
       ${role !== "influencer" ? html`<p class="small muted">지원 ${c.applicant_count} · 선정 ${c.selected_count} · 완료 ${c.completed_count}</p>` : ""}
       ${role === "admin" ? `<div class="button-row"><a class="secondary" href="/campaigns/${c.id}#capacity-editor">${t("정원 편집")}</a><button class="secondary" data-delete-campaign="${c.id}">${t("캠페인 삭제")}</button></div>` : ""}
     </article>`;
+  const liveHostCard = () => {
+    const en = window.ScentI18n.lang === "en";
+    return `<article class="campaign-card live-host-card">
+      <div class="live-host-banner"><span>SEOUL SCENT · LIVE COMMERCE</span><strong>${en ? "Your channel.<br>Your live stage." : "당신의 채널이<br>라이브 무대가 됩니다."}</strong><img src="/assets/live-host-recruitment.svg" alt="" loading="eager"></div>
+      <div class="live-host-content"><div class="card-top"><span class="live-host-badge">${en ? "Always open" : "상시 모집"}</span><span class="muted">SEOUL SCENT</span></div>
+      <h3>${en ? "Live Commerce Creator / Host Open Call" : "라이브커머스 크리에이터(호스트) 모집"}</h3>
+      <p class="product">${en ? "K-beauty, fashion and food live commerce hosts" : "K-뷰티·패션·푸드 라이브 호스트를 찾습니다."}</p>
+      <p class="live-host-description">${en ? "Apply now. Selected applicants receive the next steps by email." : "지원서를 검토한 뒤 선정자에게 다음 단계를 이메일로 안내합니다."}</p>
+      <div class="live-host-terms"><span>${en ? "20 initial products" : "초기 제품 20종"}</span><span>${en ? "15–30% sales share" : "판매 수익쉐어 15~30%"}</span><span>${en ? "No base pay" : "고정급여 없음"}</span></div>
+      <a class="live-host-action" href="/live/apply">${en ? "Apply to be a host" : "호스트 지원하기"}<span>→</span></a></div>
+    </article>`;
+  };
   const applicationCard = (a) =>
     html`<article class="campaign-card">
       <div class="card-top">
@@ -548,6 +560,8 @@
         const currentStatus = campaignStatus(campaign);
         counts[currentStatus] = (counts[currentStatus] || 0) + 1;
       }
+      const hostMatches = role === "influencer" && (!search || "라이브커머스 크리에이터 호스트 상시 모집 seoul scent live commerce host".includes(search));
+      if (hostMatches) { counts[""]++; counts.recruiting = (counts.recruiting || 0) + 1; }
       for (const option of document.querySelector("#campaign-status").options)
         option.textContent = `${statusLabels[option.value]} (${counts[option.value] || 0})`;
       const filtered = status
@@ -556,14 +570,16 @@
       const order = role === "influencer"
         ? ["recruiting", "scheduled", "closed", "completed"]
         : ["recruiting", "scheduled", "closed", "completed", "draft"];
-      document.querySelector("#campaign-results").innerHTML = filtered.length
+      const showHost = hostMatches && (!status || status === "recruiting");
+      document.querySelector("#campaign-results").innerHTML = filtered.length || showHost
         ? order.map((group) => {
             const items = filtered.filter((c) => campaignStatus(c) === group);
-            if (!items.length) return "";
+            const pinned = group === "recruiting" && showHost;
+            if (!items.length && !pinned) return "";
             if (group === "scheduled") items.sort((a, b) => a.recruit_start - b.recruit_start);
             if (group === "recruiting")
               items.sort((a, b) => (b.published_at || 0) - (a.published_at || 0) || b.id - a.id);
-            return `<div class="section-heading"><h2>${statusLabels[group]} <span class="muted">${items.length}</span></h2></div><section class="campaign-grid">${items.map(campaignCard).join("")}</section>`;
+            return `<div class="section-heading"><h2>${statusLabels[group]} <span class="muted">${items.length + (pinned ? 1 : 0)}</span></h2></div><section class="campaign-grid">${pinned ? liveHostCard() : ""}${items.map(campaignCard).join("")}</section>`;
           }).join("")
         : empty(
             t("캠페인이 없습니다"),
