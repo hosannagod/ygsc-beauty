@@ -1681,6 +1681,55 @@ export function registerWorkflow(
     }),
   );
   app.post(
+    "/api/work/admin/campaigns/:id/brand-custom-email",
+    wrap(async (c) => {
+      const admin = role(c, "admin"), campaign = campaignFor(db, id(c), admin, true), b = await body(c);
+      if (!emailConfig().configured) fail("메일 발송 설정을 확인해 주세요.", 503);
+      const batchKey = text(b.batch_key, "발송 키", 8, 80);
+      if (!/^[a-z0-9-]+$/.test(batchKey)) fail("발송 키 형식을 확인해 주세요.");
+      const subject = text(b.subject, "제목", 5, 180);
+      const message = text(b.body, "본문", 20, 12000);
+      const recipient = db.prepare(`SELECT u.email,u.username,
+        (SELECT MIN(id) FROM applications WHERE campaign_id=?) AS application_id
+        FROM users u WHERE u.id=? AND u.role='brand' AND u.suspended_at=0`)
+        .get(campaign.id, campaign.brand_id) as {email:string;username:string|null;application_id:number|null}|undefined;
+      if (!recipient) return fail("발송 가능한 브랜드 담당자 계정이 없습니다.", 409);
+      if (!recipient.application_id || recipient.email === recipient.username ||
+          !/^[^\s<>@,;]+@[^\s<>@,;]+\.[^\s<>@,;]+$/.test(recipient.email) ||
+          db.prepare("SELECT 1 FROM blocked_emails WHERE email=lower(?)").get(recipient.email))
+        fail("발송 가능한 브랜드 담당자 계정이 없습니다.", 409);
+      if (String(b.expected_email || "").toLowerCase() !== recipient.email.toLowerCase())
+        fail("담당자 이메일이 변경됐습니다.", 409);
+      const eventKey = `brand_custom:${campaign.id}:${batchKey}`;
+      const existing = db.prepare("SELECT id,status,recipient,last_error FROM email_outbox WHERE event_key=?")
+        .get(eventKey);
+      if (b.dry_run !== false)
+        return c.json({campaign_id:campaign.id,recipient:recipient.email,subject,body:message,existing:existing || null});
+      if (existing) fail("이미 발송 등록된 메일입니다.", 409);
+      const now = Date.now();
+      const result = db.transaction(() => {
+        const insert = db.prepare(`INSERT OR IGNORE INTO email_outbox(application_id,event_key,recipient,subject,body,next_attempt,created_at)
+          VALUES(?,?,?,?,?,?,?)`).run(recipient.application_id,eventKey,recipient.email,subject,`${message}\n\n`,now,now);
+        if (!insert.changes) fail("이미 발송 등록된 메일입니다.", 409);
+        db.prepare("INSERT INTO admin_audit(actor_id,target_user_id,action,note,created_at) VALUES(?,?,'brand_custom_email',?,?)")
+          .run(admin.id,campaign.brand_id,JSON.stringify({campaign_id:campaign.id,batch_key:batchKey}),now);
+        return insert.lastInsertRowid;
+      })();
+      return c.json({id:result,campaign_id:campaign.id,recipient:recipient.email,status:"pending"});
+    }),
+  );
+  app.get(
+    "/api/work/admin/campaigns/:id/brand-custom-email/:batchKey",
+    wrap((c) => {
+      const admin = role(c, "admin"), campaign = campaignFor(db, id(c), admin, true);
+      const batchKey = text(c.req.param("batchKey"), "발송 키", 8, 80);
+      if (!/^[a-z0-9-]+$/.test(batchKey)) fail("발송 키 형식을 확인해 주세요.");
+      const email = db.prepare("SELECT id,recipient,subject,status,sent_at,last_error FROM email_outbox WHERE event_key=?")
+        .get(`brand_custom:${campaign.id}:${batchKey}`);
+      return c.json({campaign_id:campaign.id,email:email || null});
+    }),
+  );
+  app.post(
     "/api/work/admin/targeted-email",
     wrap(async (c) => {
       const admin = role(c, "admin"), b = await body(c);

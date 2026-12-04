@@ -316,7 +316,7 @@ export async function deliverEmail(row: any, env: Env, request: Fetch = fetch) {
   if (!config.configured) throw new DeliveryError("configuration_missing");
   if (!validEmail(row.recipient))
     throw new DeliveryError("invalid_recipient", true);
-  const campaignMail = /^brand_campaign_(?:closed|shipping|reminder):(\d+)$/.exec(String(row.event_key));
+  const campaignMail = /^(?:brand_campaign_(?:closed|shipping|reminder)|brand_custom):(\d+)(?::[a-z0-9-]+)?$/.exec(String(row.event_key));
   const actionUrl = row.broadcast ? null :
     new URL(campaignMail ? `/campaigns/${campaignMail[1]}` : `/applications/${row.application_id}`, config.origin).href;
   const text = row.broadcast ? row.body :
