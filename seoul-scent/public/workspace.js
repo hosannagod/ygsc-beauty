@@ -560,7 +560,7 @@
         const currentStatus = campaignStatus(campaign);
         counts[currentStatus] = (counts[currentStatus] || 0) + 1;
       }
-      const hostMatches = role === "influencer" && (!search || "라이브커머스 크리에이터 호스트 상시 모집 seoul scent live commerce host".includes(search));
+      const hostMatches = role !== "brand" && (!search || "서울센트 라이브커머스 크리에이터 호스트 상시 모집 seoul scent live commerce host".includes(search));
       if (hostMatches) { counts[""]++; counts.recruiting = (counts.recruiting || 0) + 1; }
       for (const option of document.querySelector("#campaign-status").options)
         option.textContent = `${statusLabels[option.value]} (${counts[option.value] || 0})`;
