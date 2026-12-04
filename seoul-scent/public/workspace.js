@@ -343,13 +343,13 @@
   const liveHostCard = () => {
     const en = window.ScentI18n.lang === "en";
     return `<article class="campaign-card live-host-card">
-      <div class="live-host-banner"><span>SEOUL SCENT · LIVE COMMERCE</span><strong>${en ? "Your channel.<br>Your live stage." : "당신의 채널이<br>라이브 무대가 됩니다."}</strong><img src="/assets/live-host-recruitment.svg" alt="" loading="eager"></div>
-      <div class="live-host-content"><div class="card-top"><span class="live-host-badge">${en ? "Always open" : "상시 모집"}</span><span class="muted">SEOUL SCENT</span></div>
-      <h3>${en ? "Live Commerce Creator / Host Open Call" : "라이브커머스 크리에이터(호스트) 모집"}</h3>
-      <p class="product">${en ? "K-beauty, fashion and food live commerce hosts" : "K-뷰티·패션·푸드 라이브 호스트를 찾습니다."}</p>
-      <p class="live-host-description">${en ? "Apply now. Selected applicants receive the next steps by email." : "지원서를 검토한 뒤 선정자에게 다음 단계를 이메일로 안내합니다."}</p>
-      <div class="live-host-terms"><span>${en ? "20 initial products" : "초기 제품 20종"}</span><span>${en ? "15–30% sales share" : "판매 수익쉐어 15~30%"}</span><span>${en ? "No base pay" : "고정급여 없음"}</span></div>
-      <a class="live-host-action" href="/live/apply">${en ? "Apply to be a host" : "호스트 지원하기"}<span>→</span></a></div>
+      <div class="card-top"><span class="status status-recruiting">${en ? "Always open" : "상시 모집"}</span><span class="muted">SEOUL SCENT</span></div>
+      <div class="campaign-card-intro"><div><a href="/live/apply"><h3>${en ? "Live Commerce Creator / Host Open Call" : "라이브커머스 크리에이터(호스트) 모집"}</h3></a>
+        <p class="product">${en ? "K-beauty, fashion and food live commerce hosts" : "K-뷰티·패션·푸드 라이브 호스트"}</p>
+        <p class="muted clamp">${en ? "Selected applicants receive the next steps by email. Initial product lineup: 20 items." : "지원서를 검토한 뒤 선정자에게 다음 단계를 이메일로 안내합니다. 초기 제품 20종부터 시작합니다."}</p></div>
+        <a class="campaign-card-thumbnail" href="/live/apply" aria-label="${en ? "Apply to be a host" : "호스트 지원하기"}"><img src="/assets/live-host-recruitment.svg" alt="" loading="eager"></a></div>
+      <div class="campaign-meta"><span>${en ? "15–30% sales share" : "판매 수익쉐어 15~30%"}</span><span>${en ? "No base pay" : "고정급여 없음"}</span></div>
+      <div class="card-bottom"><span>${en ? "Applications open year-round" : "상시 모집 · 초기 제품 20종"}</span><a class="text-link" href="/live/apply">${en ? "Apply now" : "지원하기"} →</a></div>
     </article>`;
   };
   const applicationCard = (a) =>
