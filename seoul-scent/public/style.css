@@ -1958,4 +1958,7 @@ dialog.influencer-detail {
 .certificate-projects{margin:12px 0 20px;padding-left:22px;display:grid;gap:8px;line-height:1.55}.certificate-projects li{overflow-wrap:anywhere}.certificate-admin{margin:20px 0}.certificate-admin h3{margin-top:0}
 
 .campaign-card.live-host-card{border:2px solid #388b5a;display:flex;flex-direction:column}
+.live-host-highlights{display:grid;gap:7px;margin:10px 0 0;font-size:12px;color:#66775a}
+.live-host-highlights p{display:flex;gap:10px;margin:0;line-height:1.5}
+.live-host-highlights strong{min-width:54px;color:#244c38}
 .live-host-card .card-bottom{margin-top:auto}
