@@ -1584,6 +1584,16 @@ summary {
     top: 8px;
     right: 12px;
   }
+  .auth-page .language-control {
+    position: relative;
+    top: auto;
+    right: auto;
+    justify-content: flex-end;
+    padding: 10px 24px 0;
+  }
+  .auth-page .auth-panel {
+    padding-top: 18px;
+  }
 }
 .campaign-gallery,
 .photo-previews {
