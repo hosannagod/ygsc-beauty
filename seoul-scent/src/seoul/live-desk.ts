@@ -50,8 +50,7 @@ function adminPage() {
 }
 
 function selectionDeadline(now: number) {
-  const sunday = Date.parse("2026-12-06T23:59:00+09:00");
-  return now <= sunday ? sunday : now + 7 * 86400_000;
+  return now + 3 * 86400_000;
 }
 
 function selectionMail(name: string, link: string, deadline = selectionDeadline(Date.now())) {
@@ -76,7 +75,7 @@ ${name}님, 안녕하세요. SEOUL SCENT(서울센트)입니다.
 고정급여나 기본급은 지급되지 않습니다. 호스트 보상은 제품 판매 성과에 따른 수익 쉐어 방식으로, 판매가 기준 15%부터 시작하며 성과와 상호 합의에 따라 최대 30%까지 협의합니다. 정산 대상 매출과 취소·반품·세금 처리 등 구체적인 기준은 계약서에서 확정합니다.
 
 4. 다음 단계
-${koreanDeadline} (한국시간)까지 아래 개인별 링크에서 계약서용 본명, 연락처, 샘플 수령 주소, 방송 플랫폼과 희망 고정 시간대를 입력해 주세요. 내용을 확인한 뒤 3개월 계약서를 별도로 안내드립니다. 계약 체결과 방송·제품 일정 확정 후 방송을 시작합니다.
+선정 안내 후 3일 이내(${koreanDeadline}, 한국시간) 아래 개인별 링크에서 계약서용 본명, 연락처, 샘플 수령 주소, 방송 플랫폼과 희망 고정 시간대를 입력해 주세요. 내용을 확인한 뒤 3개월 계약서를 별도로 안내드립니다. 계약 체결과 방송·제품 일정 확정 후 방송을 시작합니다.
 
 선별자 정보 입력하기 / Complete host details
 ${link}
@@ -99,7 +98,7 @@ Broadcasts begin from home. As sales grow, we may discuss support from a profess
 There is no fixed salary or base pay. Host compensation is a share of product sales: 15% of the selling price to start, with increases up to 30% subject to performance and mutual agreement. Eligible sales, cancellations, returns and tax treatment will be defined in the contract.
 
 4. Next steps
-Please use your private link by ${englishDeadline} KST to provide your legal name, phone number, Korean sample shipping address, live platform and preferred fixed schedule. We will review the details and then send a separate three-month contract. Broadcasting begins after the contract, schedule and products are confirmed.
+Please use your private link within 3 days of this selection notice (by ${englishDeadline} KST) to provide your legal name, phone number, Korean sample shipping address, live platform and preferred fixed schedule. We will review the details and then send a separate three-month contract. Broadcasting begins after the contract, schedule and products are confirmed.
 
 Complete host details / 선별자 정보 입력하기
 ${link}

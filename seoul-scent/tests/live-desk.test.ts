@@ -55,11 +55,8 @@ test("live desk keeps applicants admin-only and emails selected people once", as
   assert.doesNotMatch(copy.body, /30개 품목/);
   assert.match(copy.body, /선별자 정보 입력하기 \/ Complete host details/);
   assert.match(copy.body, /Complete host details \/ 선별자 정보 입력하기/);
-  if (Date.now() < Date.parse("2026-12-06T23:59:00+09:00")) {
-    assert.match(copy.body, /2026/);
-    assert.match(copy.body, /12월 6일/);
-    assert.match(copy.body, /December 6, 2026/);
-  }
+  assert.match(copy.body, /선정 안내 후 3일 이내/);
+  assert.match(copy.body, /within 3 days of this selection notice/);
   const env = {
     EMAIL_PROVIDER: "brevo", EMAIL_FROM: "notifications@seoulscent.kr",
     APP_ORIGIN: "https://seoul-scent.onrender.com", BREVO_API_KEY: "test-key", EMAIL_DAILY_LIMIT: "100",
@@ -67,12 +64,13 @@ test("live desk keeps applicants admin-only and emails selected people once", as
   const before = { ...process.env };
   Object.assign(process.env, env);
   try {
+    const selectedAt = Date.now();
     const selected = await request("/api/work/admin/live/applicants/1/select", "POST", {}, adminCookie);
     assert.equal(selected.status, 200, await selected.clone().text());
     assert.equal((db.prepare("SELECT COUNT(*) AS n FROM live_host_email_outbox").get() as any).n, 1);
-    if (Date.now() < Date.parse("2026-12-06T23:59:00+09:00"))
-      assert.equal((db.prepare("SELECT token_expires_at FROM live_host_applicants WHERE id=1").get() as any).token_expires_at,
-        Date.parse("2026-12-06T23:59:00+09:00"));
+    const expiresAt = (db.prepare("SELECT token_expires_at FROM live_host_applicants WHERE id=1").get() as any).token_expires_at;
+    assert.ok(expiresAt >= selectedAt + 3 * 86400_000);
+    assert.ok(expiresAt <= Date.now() + 3 * 86400_000);
     assert.equal((await request("/api/work/admin/live/applicants/1/select", "POST", {}, brandCookie)).status, 403);
     const row = db.prepare("SELECT primary_url FROM live_host_email_outbox WHERE applicant_id=1").get() as any;
     const selectedList = await request("/api/work/admin/live/applicants", "GET", undefined, adminCookie);
