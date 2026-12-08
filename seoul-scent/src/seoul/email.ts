@@ -10,7 +10,7 @@ const escapeHtml = (value: string) => value.replace(/[&<>"']/g, (char) => ({
   "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
 })[char]!);
 
-function emailHtml(text: string, primary?: { url: string; label: string }, liveHost = false) {
+function emailHtml(text: string, primary?: { url: string; label: string }, liveHost = false, heroUrl?: string) {
   const visibleText = primary
     ? text.split("\n").filter((line) => {
         const value = line.trim();
@@ -46,7 +46,8 @@ function emailHtml(text: string, primary?: { url: string; label: string }, liveH
       return `<!doctype html><html><body><div style="font-family:Arial,sans-serif;line-height:1.6;color:#1f312b">${render(korean)}${action("선별자 정보 입력하기 / Complete host details")}<hr style="border:0;border-top:1px solid #d9e2d9;margin:28px 0">${render(english)}${action("Complete host details / 선별자 정보 입력하기")}</div></body></html>`;
     }
   }
-  return `<!doctype html><html><body><div style="font-family:Arial,sans-serif;line-height:1.6;color:#1f312b">${render(message)}${button}${footer < 0 ? "" : render(visibleText.slice(footer))}</div></body></html>`;
+  const hero = heroUrl ? `<img src="${escapeHtml(heroUrl)}" alt="Seoul Scent K-beauty campaigns" width="640" style="display:block;width:100%;max-width:640px;height:auto;border-radius:12px;margin:0 0 24px">` : "";
+  return `<!doctype html><html><body><div style="font-family:Arial,sans-serif;line-height:1.6;color:#1f312b">${hero}${render(message)}${button}${footer < 0 ? "" : render(visibleText.slice(footer))}</div></body></html>`;
 }
 
 export function emailConfig(env: Env = process.env) {
@@ -352,7 +353,7 @@ export async function deliverEmail(row: any, env: Env, request: Fetch = fetch) {
         ...(config.replyTo ? { replyTo: { email: config.replyTo } } : {}),
         subject: row.subject,
         textContent: text,
-        htmlContent: emailHtml(text, primary, row.live === true),
+        htmlContent: emailHtml(text, primary, row.live === true, String(row.event_key).startsWith("new-campaigns-2026-12:") ? new URL("/assets/seoul-scent-new-campaigns-dec-2026.jpg", config.origin).href : undefined),
       }),
     }),
   );

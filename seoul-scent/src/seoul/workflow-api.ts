@@ -1904,6 +1904,69 @@ export function registerWorkflow(
     }),
   );
   app.post(
+    "/api/work/admin/new-campaigns-december-email",
+    wrap(async (c) => {
+      const admin = role(c, "admin"), b = await body(c);
+      if (admin.id !== 1 || admin.email.toLowerCase() !== "hosannagod@gmail.com")
+        fail("운영자 계정만 발송할 수 있습니다.", 403);
+      const config = emailConfig();
+      if (!config.configured) fail("메일 발송 설정을 확인해 주세요.", 503);
+      const now = Date.now();
+      const schedule = [
+        Date.parse("2026-12-09T10:00:00+09:00"),
+        Date.parse("2026-12-10T12:00:00+09:00"),
+      ];
+      const labels: Record<number, string> = {
+        65: "LOROHA Araato Raw Seaweed Oily Scalp Shampoo — 10-Day Scalp Reset",
+        64: "LUREN Renew Active — All-in-One Reels Campaign (1+1 Offer)",
+        63: "ARIRAQUE Wrinkle Mugwort Cream",
+        58: "Another Fruits — Four Premium Tropical Dried Fruits",
+        56: "SINSURU Watery Sulfur Pore Cleansing Powder",
+        55: "DR.LIGHT Illite Hair Shampoo",
+        54: "ONE SEED Sparassis Crispa Ceramide Cream",
+        53: "ONE SEED Sparassis Crispa Intensive Soothing Toner",
+        52: "ONE SEED Sparassis Crispa Serum",
+        51: "LeeYun Repair Lotion — Barrier Care for Dry, Itchy Skin",
+      };
+      const campaigns = db.prepare(`SELECT id,recruit_date FROM campaigns
+        WHERE deleted_at=0 AND is_draft=0 AND status='recruiting' AND recruit_start<=? AND recruit_due>?
+        ORDER BY id DESC`).all(now, now) as { id: number; recruit_date: string }[];
+      if (!campaigns.length || campaigns.some((campaign) => !labels[campaign.id]))
+        fail("영문 안내가 준비되지 않은 모집 중 캠페인이 있습니다.", 409);
+      const recipients = (db.prepare(`SELECT u.id,u.email FROM users u
+        WHERE u.role='influencer' AND u.suspended_at=0 AND (u.username IS NULL OR u.email!=u.username)
+          AND NOT EXISTS (SELECT 1 FROM blocked_emails WHERE email=lower(u.email))
+        ORDER BY u.id`).all() as { id: number; email: string }[])
+        .filter((u) => /^[^\s<>@,;]+@[^\s<>@,;]+\.[^\s<>@,;]+$/.test(u.email));
+      const batches = [Math.ceil(recipients.length / 2), Math.floor(recipients.length / 2)];
+      if (!recipients.length || batches[0] > config.dailyLimit)
+        fail("발송 대상이 없거나 하루 메일 발송 한도를 초과합니다.", 409);
+      const eventPrefix = "new-campaigns-2026-12:";
+      const existing = (db.prepare("SELECT COUNT(*) AS count FROM broadcast_email_outbox WHERE event_key LIKE ?")
+        .get(`${eventPrefix}%`) as { count: number }).count;
+      const subject = "💜 New Creator Campaigns Are Open | LUREN, ARIRAQUE & More";
+      const item = (campaign: { id: number; recruit_date: string }) =>
+        `• ${labels[campaign.id]} — Apply by ${new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" }).format(new Date(`${campaign.recruit_date}T00:00:00Z`))}`;
+      const featured = campaigns.filter((campaign) => [64, 63].includes(campaign.id));
+      const others = campaigns.filter((campaign) => ![64, 63].includes(campaign.id));
+      const message = `Hi creators,\n\n💜 NEW + NOW OPEN\n\nFresh projects have landed on Seoul Scent. Find a product you would love to share with your audience:\n\n${featured.map(item).join("\n")}${others.length ? `\n\nALSO RECRUITING\n\n${others.map(item).join("\n")}` : ""}\n\nCheck each campaign's eligibility, content requirements and deadline before you apply. Some deadlines are coming up soon, so take a look today.\n\nExplore all campaigns\n${config.origin}/campaigns\n\nWe can't wait to see what you create!\nThe Seoul Scent Team`;
+      if (b.dry_run !== false)
+        return c.json({ count: recipients.length, batches, schedule, campaigns: campaigns.map((row) => row.id), existing, subject, body: message, hero_url: `${config.origin}/assets/seoul-scent-new-campaigns-dec-2026.jpg` });
+      if (now >= schedule[0] || integer(b.expected_count, "발송 대상 인원", 1, 2000) !== recipients.length || existing ||
+          !Array.isArray(b.expected_campaign_ids) ||
+          JSON.stringify(b.expected_campaign_ids) !== JSON.stringify(campaigns.map((row) => row.id)))
+        fail("발송 시간 또는 대상 캠페인이 변경되었습니다. 미리보기를 다시 확인해 주세요.", 409);
+      db.transaction(() => {
+        const insert = db.prepare(`INSERT INTO broadcast_email_outbox(user_id,event_key,recipient,subject,body,next_attempt,created_at)
+          VALUES(?,?,?,?,?,?,?)`);
+        recipients.forEach((recipient, index) => insert.run(recipient.id, `${eventPrefix}${recipient.id}`, recipient.email, subject, message, schedule[index < batches[0] ? 0 : 1], now));
+        db.prepare("INSERT INTO admin_audit(actor_id,action,note,created_at) VALUES(?,'new_campaigns_december_email',?,?)")
+          .run(admin.id, JSON.stringify({ total: recipients.length, batches, schedule, campaign_ids: campaigns.map((row) => row.id) }), now);
+      })();
+      return c.json({ queued: recipients.length, batches, schedule, campaign_ids: campaigns.map((row) => row.id) });
+    }),
+  );
+  app.post(
     "/api/work/admin/new-campaigns-three-day-email",
     wrap(async (c) => {
       const admin = role(c, "admin"), b = await body(c);
