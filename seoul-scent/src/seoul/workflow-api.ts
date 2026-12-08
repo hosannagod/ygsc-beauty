@@ -1951,7 +1951,7 @@ export function registerWorkflow(
       const others = campaigns.filter((campaign) => ![64, 63].includes(campaign.id));
       const message = `Hi creators,\n\n💜 NEW + NOW OPEN\n\nFresh projects have landed on Seoul Scent. Find a product you would love to share with your audience:\n\n${featured.map(item).join("\n")}${others.length ? `\n\nALSO RECRUITING\n\n${others.map(item).join("\n")}` : ""}\n\nCheck each campaign's eligibility, content requirements and deadline before you apply. Some deadlines are coming up soon, so take a look today.\n\nExplore all campaigns\n${config.origin}/campaigns\n\nWe can't wait to see what you create!\nThe Seoul Scent Team`;
       if (b.dry_run !== false)
-        return c.json({ count: recipients.length, batches, schedule, campaigns: campaigns.map((row) => row.id), existing, subject, body: message, hero_url: `${config.origin}/assets/seoul-scent-new-campaigns-dec-2026.jpg` });
+        return c.json({ count: recipients.length, batches, schedule, campaigns: campaigns.map((row) => row.id), existing, subject, body: message, hero_url: "https://raw.githubusercontent.com/hosannagod/ygsc-beauty/97be428f2c8cb43a0d69cbe91200e71519740dd3/seoul-scent/public/assets/seoul-scent-new-campaigns-dec-2026.jpg" });
       if (now >= schedule[0] || integer(b.expected_count, "발송 대상 인원", 1, 2000) !== recipients.length || existing ||
           !Array.isArray(b.expected_campaign_ids) ||
           JSON.stringify(b.expected_campaign_ids) !== JSON.stringify(campaigns.map((row) => row.id)))
