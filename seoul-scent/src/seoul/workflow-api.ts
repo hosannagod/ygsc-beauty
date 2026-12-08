@@ -557,6 +557,33 @@ export function registerWorkflow(
       })());
     }),
   );
+  app.post(
+    "/api/work/admin/campaigns/drafts/bulk-delete",
+    wrap(async (c) => {
+      const u = role(c, "admin");
+      const b = await body(c);
+      if (!Array.isArray(b.ids) || b.ids.length < 1 || b.ids.length > 100 ||
+          b.ids.some((value: unknown) => !Number.isSafeInteger(value) || Number(value) < 1) ||
+          new Set(b.ids).size !== b.ids.length)
+        fail("삭제할 비공개 초안을 1~100개 선택해 주세요.");
+      const ids = b.ids as number[];
+      const result = db.transaction(() => {
+        const placeholders = ids.map(() => "?").join(",");
+        const rows = db.prepare(`SELECT id,is_draft,deleted_at FROM campaigns WHERE id IN (${placeholders})`).all(...ids) as
+          { id: number; is_draft: number; deleted_at: number }[];
+        if (rows.length !== ids.length || rows.some((row) => !row.is_draft || row.deleted_at))
+          fail("비공개 초안만 일괄 삭제할 수 있습니다. 목록을 새로고침해 주세요.", 409);
+        const now = Date.now();
+        db.prepare(`UPDATE campaigns SET deleted_at=? WHERE id IN (${placeholders})`).run(now, ...ids);
+        db.prepare(`UPDATE email_outbox SET status='failed',last_error='campaign_deleted' WHERE application_id IN (SELECT id FROM applications WHERE campaign_id IN (${placeholders})) AND status='pending'`).run(...ids);
+        const audit = db.prepare("INSERT INTO admin_audit(actor_id,action,note,created_at) VALUES(?,'campaign_delete',?,?)");
+        for (const campaignId of ids)
+          audit.run(u.id, JSON.stringify({ campaign_id: campaignId, bulk: true }), now);
+        return ids.length;
+      })();
+      return c.json({ success: true, deleted: result });
+    }),
+  );
   app.delete(
     "/api/work/campaigns/:id",
     wrap((c) => {

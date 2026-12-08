@@ -671,6 +671,38 @@ nav {
   padding: 25px;
   min-width: 0;
 }
+.campaign-card-status,
+.draft-bulk-actions,
+.draft-bulk-actions label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.draft-bulk-actions {
+  flex-wrap: wrap;
+  font-size: 13px;
+}
+.draft-select,
+.draft-bulk-actions label {
+  cursor: pointer;
+}
+.draft-select input,
+.draft-bulk-actions input {
+  width: 18px;
+  height: 18px;
+  accent-color: #28513d;
+}
+.draft-bulk-delete:not(:disabled) {
+  color: #a43c38;
+  border-color: #d9aaa6;
+}
+.draft-bulk-delete:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+#confirm-message {
+  white-space: pre-line;
+}
 .card-top,
 .card-bottom,
 .campaign-meta {

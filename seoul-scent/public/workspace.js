@@ -313,10 +313,10 @@
     }
     return output + esc(raw.slice(offset));
   }
-  const campaignCard = (c) =>
+  const campaignCard = (c, selectable = false) =>
     html`<article class="campaign-card">
       <div class="card-top">
-        ${badge(campaignStatus(c))}<span class="muted"
+        <div class="campaign-card-status">${selectable ? `<label class="draft-select"><input type="checkbox" data-draft-id="${c.id}" aria-label="${esc(c.title)} ${window.ScentI18n.lang === "en" ? "Select draft" : "초안 선택"}"></label>` : ""}${badge(campaignStatus(c))}</div><span class="muted"
           >${esc(c.brand_name)}</span
         >
       </div>
@@ -521,6 +521,8 @@
   }
   async function campaigns() {
     const { campaigns } = await api("/campaigns");
+    const selectedDrafts = new Set();
+    const en = window.ScentI18n.lang === "en";
     const otherCampaigns = role === "brand"
       ? (await api("/brand/campaigns-overview")).campaigns
       : [];
@@ -583,15 +585,66 @@
             if (group === "scheduled") items.sort((a, b) => a.recruit_start - b.recruit_start);
             if (group === "recruiting")
               items.sort((a, b) => (b.published_at || 0) - (a.published_at || 0) || b.id - a.id);
-            return `<div class="section-heading"><h2>${statusLabels[group]} <span class="muted">${items.length + (pinned ? 1 : 0)}</span></h2></div><section class="campaign-grid">${pinned ? liveHostCard() : ""}${items.map(campaignCard).join("")}</section>`;
+            const draftActions = role === "admin" && group === "draft"
+              ? `<div class="draft-bulk-actions"><label><input type="checkbox" data-draft-select-all> ${en ? "Select all shown" : "보이는 초안 전체 선택"}</label><button class="secondary draft-bulk-delete" type="button" data-bulk-delete-drafts disabled>${en ? "Delete selected" : "선택 삭제"} (<span data-draft-count>0</span>)</button></div>`
+              : "";
+            return `<div class="section-heading"><h2>${statusLabels[group]} <span class="muted">${items.length + (pinned ? 1 : 0)}</span></h2>${draftActions}</div><section class="campaign-grid">${pinned ? liveHostCard() : ""}${items.map((c) => campaignCard(c, role === "admin" && group === "draft")).join("")}</section>`;
           }).join("")
         : empty(
             t("캠페인이 없습니다"),
             t("검색 조건을 바꾸거나 새로운 캠페인을 등록해 주세요."),
           );
+      for (const checkbox of document.querySelectorAll("[data-draft-id]"))
+        checkbox.checked = selectedDrafts.has(Number(checkbox.dataset.draftId));
+      updateDraftControls();
     };
-    document.querySelector("#campaign-search").oninput = render;
-    document.querySelector("#campaign-status").onchange = render;
+    const updateDraftControls = () => {
+      const visible = [...document.querySelectorAll("[data-draft-id]")];
+      const count = document.querySelector("[data-draft-count]");
+      const deleteButton = document.querySelector("[data-bulk-delete-drafts]");
+      const selectAll = document.querySelector("[data-draft-select-all]");
+      if (!count || !deleteButton || !selectAll) return;
+      count.textContent = String(selectedDrafts.size);
+      deleteButton.disabled = selectedDrafts.size === 0;
+      selectAll.checked = visible.length > 0 && visible.every((checkbox) => checkbox.checked);
+      selectAll.indeterminate = visible.some((checkbox) => checkbox.checked) && !selectAll.checked;
+    };
+    const results = document.querySelector("#campaign-results");
+    results.addEventListener("change", (event) => {
+      if (event.target.matches("[data-draft-select-all]")) {
+        for (const checkbox of results.querySelectorAll("[data-draft-id]")) {
+          checkbox.checked = event.target.checked;
+          if (checkbox.checked) selectedDrafts.add(Number(checkbox.dataset.draftId));
+          else selectedDrafts.delete(Number(checkbox.dataset.draftId));
+        }
+      } else if (event.target.matches("[data-draft-id]")) {
+        const id = Number(event.target.dataset.draftId);
+        if (event.target.checked) selectedDrafts.add(id);
+        else selectedDrafts.delete(id);
+      }
+      updateDraftControls();
+    });
+    results.addEventListener("click", async (event) => {
+      const button = event.target.closest("[data-bulk-delete-drafts]");
+      if (!button || !selectedDrafts.size) return;
+      const names = campaigns.filter((c) => selectedDrafts.has(c.id)).map((c) => c.title);
+      const preview = names.slice(0, 5).join("\n") + (names.length > 5 ? `\n${en ? `and ${names.length - 5} more` : `외 ${names.length - 5}건`}` : "");
+      const message = en
+        ? `Delete these ${names.length} private drafts?\n${preview}`
+        : `비공개 초안 ${names.length}건을 삭제할까요?\n${preview}`;
+      if (!(await confirmAction(message))) return;
+      button.disabled = true;
+      try {
+        await api("/admin/campaigns/drafts/bulk-delete", "POST", { ids: [...selectedDrafts] });
+        toast(en ? `${names.length} drafts deleted.` : `비공개 초안 ${names.length}건을 삭제했습니다.`);
+        await campaigns();
+      } catch (error) {
+        toast(error.message);
+        button.disabled = false;
+      }
+    });
+    document.querySelector("#campaign-search").oninput = () => { selectedDrafts.clear(); render(); };
+    document.querySelector("#campaign-status").onchange = () => { selectedDrafts.clear(); render(); };
     render();
     if (role === "brand") {
       root.insertAdjacentHTML("beforeend", `<div class="section-heading"><div><h2>${t("다른 브랜드의 모집 현황")} <span class="muted">${otherCampaigns.length}</span></h2><p class="muted">${t("공개된 캠페인의 썸네일과 모집·신청 인원만 표시됩니다.")}</p></div></div>` +
