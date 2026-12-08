@@ -1455,7 +1455,9 @@
       actions = `<p class="notice">${t("이번 캠페인에는 선정되지 않았습니다. 다른 캠페인에도 지원하실 수 있습니다.")}</p>`;
     root.innerHTML =
       heading(
-        esc(a.title),
+        a.campaign_deleted_at
+          ? esc(a.title)
+          : `<a class="application-campaign-title" href="/campaigns/${Number(a.campaign_id)}" aria-label="${esc(a.title)} · ${esc(t("캠페인 상세 전체 보기"))}">${esc(a.title)} <span aria-hidden="true">↗</span></a>`,
         `${esc(a.influencer_name)} · ${esc(a.influencer_email)}`,
         applicationBadge(a),
       ) +

@@ -603,6 +603,23 @@ nav {
 .page-heading h1 {
   margin-bottom: 10px;
 }
+.application-campaign-title {
+  color: #28513d;
+  text-decoration: underline;
+  text-decoration-color: #a8c6af;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 5px;
+}
+.application-campaign-title:hover,
+.application-campaign-title:focus-visible {
+  color: #173e2e;
+  text-decoration-color: currentColor;
+}
+.application-campaign-title span {
+  display: inline-block;
+  font-size: 0.65em;
+  vertical-align: 0.12em;
+}
 .page-heading .link-button {
   margin: 0;
 }
