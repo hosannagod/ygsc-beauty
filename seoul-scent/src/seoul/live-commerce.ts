@@ -445,7 +445,7 @@ export function registerLiveCommerce(app: App, db: DB) {
   app.get("/api/live/orders/:code", (c) => {
     const orderCode = c.req.param("code");
     if (!/^LC-[A-F0-9]{24}$/.test(orderCode)) return c.notFound();
-    const row = db.prepare(`SELECT o.id,o.order_code,o.product_name,o.option_name,o.quantity,o.shipping_fee,o.total_amount,o.payment_status,o.fulfillment_status,o.created_at,
+    const row = db.prepare(`SELECT o.id,o.order_code,o.product_name,o.option_name,o.quantity,o.shipping_fee,o.total_amount,o.depositor_name,o.payment_status,o.fulfillment_status,o.created_at,
       s.short_code,h.name AS host_name FROM live_orders o JOIN live_storefronts s ON s.id=o.storefront_id
       JOIN live_host_applicants h ON h.id=s.applicant_id WHERE o.order_code=?`).get(orderCode) as any;
     if (!row) return c.notFound();

@@ -139,6 +139,7 @@ test("bank transfer order stays unpaid until an admin matches the bank transacti
     const receipt = await app.request(`/api/live/orders/${order.order_code}`);
     const receiptData = await receipt.json() as any;
     assert.equal(receiptData.order.payment_status, "pending");
+    assert.equal(receiptData.order.depositor_name, "Test Buyer");
     assert.equal(receiptData.order.short_code, created.public_url.split("/").at(-1));
     assert.equal((await place(orderBody)).status, 409); // remaining stock is one
     const rows = await (await admin("/api/work/admin/live/orders")).json() as any;
