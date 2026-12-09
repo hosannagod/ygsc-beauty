@@ -14,8 +14,8 @@ test("live storefronts are issued only for completed hosts and keep checkout clo
     insertHost.run("ready@example.com", "Ready Host", "01012345678", "info_submitted", now, now);
     insertHost.run("new@example.com", "New Host", "01012345678", "new", now, now);
     db.prepare("INSERT INTO live_suppliers(name,created_at,updated_at) VALUES('Supplier',?,?)").run(now, now);
-    db.prepare(`INSERT INTO live_products(source_key,supplier_id,brand,name,name_en,retail_price,live_price,status,created_at,updated_at)
-      VALUES('manual:1',1,'Brand','제품','Product',20000,15000,'available',?,?)`).run(now, now);
+    db.prepare(`INSERT INTO live_products(source_key,supplier_id,brand,category,name,name_en,retail_price,live_price,status,created_at,updated_at)
+      VALUES('manual:1',1,'Brand','화장품','제품','Product',20000,15000,'available',?,?)`).run(now, now);
     const app = createApp(db);
     const login = await app.request("/api/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: "admin@example.com", password }) });
     const cookie = login.headers.get("set-cookie")!.split(";")[0];
@@ -29,17 +29,29 @@ test("live storefronts are issued only for completed hosts and keep checkout clo
     assert.equal(index.status, 200);
     assert.equal((await index.json() as any).hosts[0].ref_code.length, 16);
     assert.equal((await app.request("/live/store")).status, 200);
+    assert.equal((await admin("/api/work/admin/live/preview-products", "POST", { product_ids: [1] })).status, 200);
+    const avatar = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aSAAAAABJRU5ErkJggg==";
+    assert.equal((await admin(`/api/work/admin/live/storefronts/${created[0].id}/avatar`, "POST", { data_url: avatar })).status, 200);
+    assert.equal((await app.request(`/api/live/avatar/${created[0].public_url.split("/").at(-1)}`)).headers.get("content-type"), "image/png");
     assert.match(created[0].public_url, /^\/live\/store\/[A-Za-z0-9_-]{16}$/);
     assert.match(created[0].host_url, /^\/live\/host\/[A-Za-z0-9_-]{43}$/);
     assert.equal((await admin("/api/work/admin/live/storefronts/setup", "POST", {})).status, 200);
     assert.equal((db.prepare("SELECT COUNT(*) AS count FROM live_storefronts").get() as any).count, 1);
     const shop = await app.request(created[0].public_url.replace("/live/store/", "/api/live/store/"));
     assert.equal(shop.status, 200);
-    assert.equal((await shop.json() as any).checkout_ready, false);
+    const shopData = await shop.json() as any;
+    assert.equal(shopData.checkout_ready, false);
+    assert.equal(shopData.preview_products.length, 1);
+    assert.equal(shopData.storefront.has_avatar, true);
     const host = await app.request(created[0].host_url.replace("/live/host/", "/api/live/host/"));
     assert.equal(host.status, 200);
     assert.equal((await host.json() as any).host.name, "Ready Host");
     const hostApi = created[0].host_url.replace("/live/host/", "/api/live/host/");
+    const hostPhoto = (consent: boolean) => app.request(`${hostApi}/avatar`, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ data_url: avatar, consent }),
+    });
+    assert.equal((await hostPhoto(false)).status, 400);
+    assert.equal((await hostPhoto(true)).status, 200);
     const hostAction = (action: string) => app.request(`${hostApi}/sessions/${action}`, {
       method: "POST", headers: { "Content-Type": "application/json" }, body: "{}",
     });
