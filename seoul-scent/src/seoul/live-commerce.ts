@@ -334,7 +334,7 @@ export function registerLiveCommerce(app: App, db: DB) {
     const products = db.prepare(`SELECT p.id,p.brand,p.name,p.name_en,p.name_zh,p.volume,p.retail_price,p.product_url
       FROM live_preview_products pp JOIN live_products p ON p.id=pp.product_id ORDER BY pp.sort_order`).all() as any[];
     return c.json({ host: { name: host.host_name, platform: host.platform, short_code: host.short_code },
-      products: products.map((p) => ({ ...p, demo_price: p.retail_price > 0 ? p.retail_price : 10000 })), demo: true });
+      products: products.map((p) => ({ ...p, volume: p.volume || p.name.match(/\d+(?:\.\d+)?\s?(?:ml|g|kg|L|매|개)/i)?.[0] || "", demo_price: p.retail_price > 0 ? p.retail_price : 10000 })), demo: true });
   });
   app.post("/api/live/demo/:short/orders", async (c) => {
     const short = c.req.param("short"), b = await json(c);
