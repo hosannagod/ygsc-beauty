@@ -25,6 +25,10 @@ test("live storefronts are issued only for completed hosts and keep checkout clo
     assert.equal(setup.status, 200);
     const created = (await setup.json() as any).created;
     assert.equal(created.length, 1);
+    const index = await app.request("/api/live/stores");
+    assert.equal(index.status, 200);
+    assert.equal((await index.json() as any).hosts[0].ref_code.length, 16);
+    assert.equal((await app.request("/live/store")).status, 200);
     assert.match(created[0].public_url, /^\/live\/store\/[A-Za-z0-9_-]{16}$/);
     assert.match(created[0].host_url, /^\/live\/host\/[A-Za-z0-9_-]{43}$/);
     assert.equal((await admin("/api/work/admin/live/storefronts/setup", "POST", {})).status, 200);

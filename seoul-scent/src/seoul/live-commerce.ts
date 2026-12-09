@@ -72,11 +72,14 @@ export function initializeLiveCommerce(db: DB) {
 function adminPage(tab: "storefronts" | "orders") {
   const title = tab === "storefronts" ? "판매 채널" : "주문·정산";
   const tabs = [["/admin/live", "호스트"], ["/admin/live/suppliers", "공급사"], ["/admin/live/products", "공급제품"], ["/admin/live/samples", "샘플 배정"], ["/admin/live/storefronts", "판매 채널"], ["/admin/live/orders", "주문·정산"]];
-  return `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${title} · Seoul Scent</title><link rel="stylesheet" href="/assets/live-desk.css"><link rel="stylesheet" href="/assets/live-catalog.css"><link rel="stylesheet" href="/assets/live-commerce.css"><script src="/assets/live-commerce.js" defer></script></head><body data-commerce-tab="${tab}"><div class="live-admin"><aside class="live-sidebar"><a class="live-logo" href="/dashboard">SEOUL SCENT<small>ADMIN WORKSPACE</small></a><nav><a href="/dashboard">◈ &nbsp; 대시보드</a><a href="/campaigns">▤ &nbsp; 캠페인 관리</a><a href="/admin/users">♧ &nbsp; 인플루언서·등급관리</a><a class="active" href="/admin/live">◉ &nbsp; 라이브커머스</a></nav></aside><main class="live-admin-main"><div class="live-admin-top"><span>운영사 워크스페이스 / LIVE DESK</span><a href="/dashboard">대시보드로 돌아가기 ↗</a></div><div class="live-admin-heading"><div><div class="live-eyebrow">SEOUL SCENT · LIVE COMMERCE</div><h1>${title}</h1><p>${tab === "storefronts" ? "호스트별 공유 링크와 판매 상품을 관리합니다." : "모든 방송 채널의 주문·발주·수익 쉐어를 한곳에서 확인합니다."}</p></div></div><nav class="live-catalog-tabs" aria-label="라이브커머스 관리 메뉴">${tabs.map(([href, label]) => `<a href="${href}" class="${href.endsWith(`/${tab}`) ? "active" : ""}">${label}</a>`).join("")}</nav><div id="commerce-root"></div><p id="commerce-message" role="status"></p></main></div></body></html>`;
+  return `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${title} · Seoul Scent</title><link rel="stylesheet" href="/assets/live-desk.css"><link rel="stylesheet" href="/assets/live-catalog.css"><link rel="stylesheet" href="/assets/live-commerce.css"><script src="/assets/live-commerce.js" defer></script></head><body data-commerce-tab="${tab}"><div class="live-admin"><aside class="live-sidebar"><a class="live-logo" href="/dashboard">SEOUL SCENT<small>ADMIN WORKSPACE</small></a><nav><a href="/dashboard">◈ &nbsp; 대시보드</a><a href="/campaigns">▤ &nbsp; 캠페인 관리</a><a href="/admin/users">♧ &nbsp; 인플루언서·등급관리</a><a class="active" href="/admin/live">◉ &nbsp; 라이브커머스</a></nav></aside><main class="live-admin-main"><div class="live-admin-top"><span>운영사 워크스페이스 / LIVE DESK</span><a href="/dashboard">대시보드로 돌아가기 ↗</a></div><div class="live-admin-heading"><div><div class="live-eyebrow">SEOUL SCENT · LIVE COMMERCE</div><h1>${title}</h1><p>${tab === "storefronts" ? "호스트별 공유 링크와 판매 상품을 관리합니다." : "모든 방송 채널의 주문·발주·수익 쉐어를 한곳에서 확인합니다."}</p></div><a class="commerce-index-link" href="/live/store" target="_blank" rel="noopener">공개 메인 페이지 보기 ↗</a></div><nav class="live-catalog-tabs" aria-label="라이브커머스 관리 메뉴">${tabs.map(([href, label]) => `<a href="${href}" class="${href.endsWith(`/${tab}`) ? "active" : ""}">${label}</a>`).join("")}</nav><div id="commerce-root"></div><p id="commerce-message" role="status"></p></main></div></body></html>`;
 }
 
 function shopPage(ref: string) {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Live Shop · Seoul Scent</title><link rel="stylesheet" href="/assets/live-commerce.css"><script src="/assets/live-commerce.js" defer></script></head><body data-commerce-tab="shop" data-ref="${escape(ref)}"><main id="commerce-root" class="commerce-shop"></main></body></html>`;
+}
+function storeIndexPage() {
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Live Commerce · Seoul Scent</title><link rel="stylesheet" href="/assets/live-commerce.css"><script src="/assets/live-commerce.js" defer></script></head><body data-commerce-tab="index"><main id="commerce-root" class="commerce-shop"></main></body></html>`;
 }
 function hostPage(token: string) {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Host Desk · Seoul Scent</title><link rel="stylesheet" href="/assets/live-commerce.css"><script src="/assets/live-commerce.js" defer></script></head><body data-commerce-tab="host" data-token="${escape(token)}"><main id="commerce-root" class="commerce-shop"></main></body></html>`;
@@ -159,6 +162,15 @@ export function registerLiveCommerce(app: App, db: DB) {
       .run(rate * 100, status, Date.now(), storefrontId);
     return result.changes ? c.json({ success: true }) : fail(c, "판매 채널을 찾을 수 없습니다.", 404);
   });
+  app.get("/api/live/stores", (c) => {
+    const hosts = db.prepare(`SELECT s.ref_code,h.name AS host_name,h.platform,
+      (SELECT COUNT(*) FROM live_storefront_products sp JOIN live_products p ON p.id=sp.product_id
+       WHERE sp.storefront_id=s.id AND p.status='available' AND p.live_price>0 AND p.supplier_id IS NOT NULL) AS product_count
+      FROM live_storefronts s JOIN live_host_applicants h ON h.id=s.applicant_id
+      WHERE h.status='info_submitted' AND s.status!='paused' ORDER BY h.name COLLATE NOCASE`).all();
+    return c.json({ hosts, checkout_ready: false });
+  });
+  app.get("/live/store", (c) => c.html(storeIndexPage()));
   app.get("/api/live/store/:ref", (c) => {
     const ref = c.req.param("ref");
     if (!/^[A-Za-z0-9_-]{16}$/.test(ref)) return c.notFound();

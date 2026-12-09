@@ -17,7 +17,7 @@
     return result;
   }
   let suppliers = [], products = [], hosts = [], assignments = [];
-  let query = "", filter = new URLSearchParams(location.search).get("status") || "", secondFilter = "", brandFilter = "", sourceFilter = "", sort = "name", page = 0, hostId = 0, sampleView = "available", showHostList = false;
+  let query = "", filter = new URLSearchParams(location.search).get("status") || "", secondFilter = "", brandFilter = "", categoryFilter = new URLSearchParams(location.search).get("category") || "", sourceFilter = "", sort = "name", page = 0, hostId = 0, sampleView = "available", showHostList = false;
   const selected = new Set();
   const stats = (items) => `<div class="catalog-summary">${items.map(([name,value,href])=>href
     ? `<a href="${esc(href)}" aria-label="${esc(name)} ${esc(value)} 보기"><span>${esc(name)}</span><strong>${esc(value)}</strong></a>`
@@ -45,7 +45,7 @@
   }
   function filteredProducts(onlyAvailable = false) {
     const q=query.toLowerCase();
-    const rows=products.filter((p)=>(!onlyAvailable || p.status==="available") && (!filter || p.status===filter) && (!brandFilter || p.brand===brandFilter) && (!sourceFilter || p.source_key.startsWith(`${sourceFilter}:`)) && (!secondFilter || (secondFilter==="none" ? !p.supplier_id : String(p.supplier_id)===secondFilter)) &&
+    const rows=products.filter((p)=>(!onlyAvailable || p.status==="available") && (!filter || p.status===filter) && (!brandFilter || p.brand===brandFilter) && (!categoryFilter || p.category===categoryFilter) && (!sourceFilter || p.source_key.startsWith(`${sourceFilter}:`)) && (!secondFilter || (secondFilter==="none" ? !p.supplier_id : String(p.supplier_id)===secondFilter)) &&
       (!q || `${p.name} ${p.name_en} ${p.brand} ${p.barcode} ${p.source_label} ${p.category}`.toLowerCase().includes(q)));
     if (sort==="newest") rows.sort((a,b)=>b.id-a.id);
     else if (sort==="margin") rows.sort((a,b)=>((b.retail_price??0)-(b.supply_price??0))-((a.retail_price??0)-(a.supply_price??0)));
@@ -55,7 +55,8 @@
   }
   const productFilters = () => `<div class="catalog-filters"><input id="catalog-search" placeholder="제품·브랜드·바코드·원본 검색" value="${esc(query)}">
     <select id="catalog-filter">${opts([["","전체 상태"],["review","확인 필요"],["available","공급 가능"],["inactive","중지"]],filter)}</select>
-    <select id="catalog-source">${opts([["","전체 원본"],["brand-supply","브랜드 공급리스트"],["proposal-2026-11-27","상품제안리스트"],["groupbuy","공구 상품리스트"],["manual","수동 등록"]],sourceFilter)}</select>
+    <select id="catalog-category">${opts([["","전체 분류"],...([...new Set(products.map((p)=>p.category).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"ko")).map((name)=>[name,name]))],categoryFilter)}</select>
+    <select id="catalog-source">${opts([["","전체 원본"],["brand-supply","브랜드 공급리스트"],["proposal-2026-11-27","상품제안리스트"],["integrated-2026-12-03","통합상품리스트"],["groupbuy","공구 상품리스트"],["manual","수동 등록"]],sourceFilter)}</select>
     <select id="catalog-brand">${opts([["","전체 브랜드"],...([...new Set(products.map((p)=>p.brand).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"ko")).map((name)=>[name,name]))],brandFilter)}</select>
     <select id="catalog-second">${opts([["","전체 공급사"],["none","공급사 미지정"],...suppliers.map((s)=>[String(s.id),s.name])],secondFilter)}</select>
     <select id="catalog-sort">${opts([["name","제품명순"],["brand","브랜드순"],["source_label","원본순"],["retail_price","정상가 높은 순"],["lowest_price","최저가 높은 순"],["supply_price","공급가 높은 순"],["margin","가격 차이 큰 순"],["stock_qty","재고 많은 순"],["newest","최근 등록순"]],sort)}</select></div>`;
@@ -116,6 +117,7 @@
     if (node.id==="catalog-filter") {filter=node.value;page=0;render();}
     else if (node.id==="catalog-second") {secondFilter=node.value;page=0;render();}
     else if (node.id==="catalog-brand") {brandFilter=node.value;page=0;render();}
+    else if (node.id==="catalog-category") {categoryFilter=node.value;page=0;render();}
     else if (node.id==="catalog-source") {sourceFilter=node.value;page=0;render();}
     else if (node.id==="catalog-sort") {sort=node.value;page=0;render();}
     else if (node.id==="catalog-sample-view") {sampleView=node.value;page=0;render();}
