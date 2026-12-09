@@ -453,6 +453,7 @@ export function registerLiveCommerce(app: App, db: DB) {
     return c.json({ order: { ...row, id: undefined, items }, bank: row.payment_status === "pending" ? bankAccount : null });
   });
   app.get("/live/order/:code", (c) => /^LC-[A-F0-9]{24}$/.test(c.req.param("code")) ? c.html(`<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>주문 확인 · Seoul Scent</title><link rel="stylesheet" href="/assets/live-commerce.css"><script src="/assets/live-commerce.js" defer></script></head><body data-commerce-tab="receipt" data-order="${escape(c.req.param("code"))}"><main id="commerce-root" class="commerce-shop"></main></body></html>`) : c.notFound());
+  app.get("/live/payment-preview", (c) => c.html(`<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>계좌이체 화면 미리보기 · Seoul Scent</title><link rel="stylesheet" href="/assets/live-commerce.css"><script src="/assets/live-commerce.js" defer></script></head><body data-commerce-tab="receipt-preview"><main id="commerce-root" class="commerce-shop"></main></body></html>`));
   const hostByToken = (token: string) => /^[A-Za-z0-9_-]{43}$/.test(token)
     ? db.prepare(`SELECT s.id,s.ref_code,s.short_code,s.status,s.commission_bps,h.name AS host_name,h.platform,
       EXISTS(SELECT 1 FROM live_host_avatars a WHERE a.storefront_id=s.id) AS has_avatar
