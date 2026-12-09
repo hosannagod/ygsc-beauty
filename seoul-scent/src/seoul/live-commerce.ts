@@ -16,6 +16,7 @@ const json = async (c: any) => {
   return data && typeof data === "object" && !Array.isArray(data) ? data : null;
 };
 const code = () => randomBytes(12).toString("base64url");
+const shortCode = () => randomBytes(9).toString("base64url");
 const privateToken = () => randomBytes(32).toString("base64url");
 const bankAccount = { bank: "우리은행", account: "1005-003-148711", holder: "김은총(위세임)" };
 const avatarImage = (value: unknown) => {
@@ -87,6 +88,14 @@ export function initializeLiveCommerce(db: DB) {
     virtual_account_bank TEXT NOT NULL DEFAULT '', virtual_account_number TEXT NOT NULL DEFAULT '',
     created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
   );
+  CREATE TABLE IF NOT EXISTS live_demo_orders (
+    id INTEGER PRIMARY KEY, order_code TEXT NOT NULL UNIQUE,
+    storefront_id INTEGER NOT NULL REFERENCES live_storefronts(id),
+    items_json TEXT NOT NULL, total_amount INTEGER NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','paid')),
+    created_at INTEGER NOT NULL, paid_at INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE INDEX IF NOT EXISTS live_demo_orders_storefront ON live_demo_orders(storefront_id,created_at);
   CREATE TABLE IF NOT EXISTS live_sessions (
     id INTEGER PRIMARY KEY,
     storefront_id INTEGER NOT NULL REFERENCES live_storefronts(id),
@@ -104,6 +113,12 @@ export function initializeLiveCommerce(db: DB) {
   const paymentColumns = new Set((db.prepare("PRAGMA table_info(live_payments)").all() as { name: string }[]).map((row) => row.name));
   if (!paymentColumns.has("bank_reference")) db.exec("ALTER TABLE live_payments ADD COLUMN bank_reference TEXT NOT NULL DEFAULT ''");
   db.exec("CREATE UNIQUE INDEX IF NOT EXISTS live_payments_bank_reference ON live_payments(bank_reference) WHERE provider='manual_bank' AND bank_reference!=''");
+  const storeColumns = new Set((db.prepare("PRAGMA table_info(live_storefronts)").all() as { name: string }[]).map((row) => row.name));
+  if (!storeColumns.has("short_code")) db.exec("ALTER TABLE live_storefronts ADD COLUMN short_code TEXT");
+  db.exec("CREATE UNIQUE INDEX IF NOT EXISTS live_storefronts_short_code ON live_storefronts(short_code)");
+  const missingShort = db.prepare("SELECT id FROM live_storefronts WHERE short_code IS NULL").all() as { id: number }[];
+  const setShort = db.prepare("UPDATE live_storefronts SET short_code=? WHERE id=?");
+  for (const row of missingShort) setShort.run(shortCode(), row.id);
   const columns = new Set((db.prepare("PRAGMA table_info(live_products)").all() as { name: string }[]).map((row) => row.name));
   for (const [name, definition] of [
     ["name_zh", "TEXT NOT NULL DEFAULT ''"],
@@ -129,6 +144,9 @@ function storeIndexPage() {
 }
 function hostPage(token: string) {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Host Desk · Seoul Scent</title><link rel="stylesheet" href="/assets/live-commerce.css"><script src="/assets/live-commerce.js" defer></script></head><body data-commerce-tab="host" data-token="${escape(token)}"><main id="commerce-root" class="commerce-shop"></main></body></html>`;
+}
+function demoPage(short: string) {
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Live Shop Demo · Seoul Scent</title><link rel="stylesheet" href="/assets/live-commerce.css"><link rel="stylesheet" href="/assets/live-demo.css"><script src="/assets/live-demo.js" defer></script></head><body data-short="${escape(short)}"><main id="demo-root" class="commerce-shop"></main></body></html>`;
 }
 
 export function registerLiveCommerce(app: App, db: DB) {
@@ -177,19 +195,27 @@ export function registerLiveCommerce(app: App, db: DB) {
       WHERE h.status='info_submitted' AND NOT EXISTS (SELECT 1 FROM live_storefronts s WHERE s.applicant_id=h.id)
       ORDER BY h.id`).all() as { id: number; name: string }[];
     const created = db.transaction(() => {
-      const insert = db.prepare("INSERT INTO live_storefronts(applicant_id,ref_code,host_token_hash,created_at,updated_at) VALUES(?,?,?,?,?)");
+      const insert = db.prepare("INSERT INTO live_storefronts(applicant_id,ref_code,short_code,host_token_hash,created_at,updated_at) VALUES(?,?,?,?,?,?)");
       const sample = db.prepare(`INSERT OR IGNORE INTO live_storefront_products(storefront_id,product_id)
         SELECT ?,a.product_id FROM live_sample_assignments a JOIN live_products p ON p.id=a.product_id
         WHERE a.applicant_id=? AND p.status='available' AND p.live_price>0 AND p.supplier_id IS NOT NULL`);
       const now = Date.now();
       return hosts.map((host) => {
-        const ref = code(), token = privateToken();
-        const storefrontId = Number(insert.run(host.id, ref, hash(token), now, now).lastInsertRowid);
+        const ref = code(), short = shortCode(), token = privateToken();
+        const storefrontId = Number(insert.run(host.id, ref, short, hash(token), now, now).lastInsertRowid);
         sample.run(storefrontId, host.id);
-        return { id: storefrontId, host_name: host.name, public_url: `/live/store/${ref}`, host_url: `/live/host/${token}` };
+        return { id: storefrontId, host_name: host.name, public_url: `/s/${short}`, host_url: `/live/host/${token}` };
       });
     })();
     return c.json({ created, count: created.length });
+  });
+  app.post("/api/work/admin/live/storefronts/:id/rotate-short-link", (c) => {
+    if (!admin(c)) return fail(c, "접근 권한이 없습니다.", 403);
+    const storefrontId = id(c.req.param("id"));
+    if (!storefrontId) return fail(c, "판매 채널을 확인해 주세요.");
+    const short = shortCode();
+    const result = db.prepare("UPDATE live_storefronts SET short_code=?,updated_at=? WHERE id=?").run(short,Date.now(),storefrontId);
+    return result.changes ? c.json({ public_url: `/s/${short}` }) : fail(c, "판매 채널을 찾을 수 없습니다.", 404);
   });
   app.post("/api/work/admin/live/storefronts/:id/rotate-host-link", (c) => {
     if (!admin(c)) return fail(c, "접근 권한이 없습니다.", 403);
@@ -267,17 +293,11 @@ export function registerLiveCommerce(app: App, db: DB) {
     return result.changes ? c.json({ success: true }) : fail(c, "판매 채널을 찾을 수 없습니다.", 404);
   });
   app.get("/api/live/stores", (c) => {
-    const hosts = db.prepare(`SELECT s.ref_code,h.name AS host_name,h.platform,
-      EXISTS(SELECT 1 FROM live_host_avatars a WHERE a.storefront_id=s.id) AS has_avatar,
-      (SELECT COUNT(*) FROM live_storefront_products sp JOIN live_products p ON p.id=sp.product_id
-       WHERE sp.storefront_id=s.id AND p.status='available' AND p.live_price>0 AND p.stock_qty>0 AND p.shipping_fee>=0 AND p.supplier_id IS NOT NULL) AS product_count
-      FROM live_storefronts s JOIN live_host_applicants h ON h.id=s.applicant_id
-      WHERE h.status='info_submitted' AND s.status!='paused' ORDER BY h.name COLLATE NOCASE`).all();
     const previewCount = (db.prepare("SELECT COUNT(*) AS count FROM live_preview_products").get() as { count: number }).count;
     const activeCount = (db.prepare(`SELECT COUNT(*) AS count FROM live_storefronts s WHERE s.status='active'
       AND EXISTS (SELECT 1 FROM live_storefront_products sp JOIN live_products p ON p.id=sp.product_id
         WHERE sp.storefront_id=s.id AND p.status='available' AND p.live_price>0 AND p.stock_qty>0 AND p.shipping_fee>=0 AND p.supplier_id IS NOT NULL)`).get() as { count: number }).count;
-    return c.json({ hosts, preview_count: previewCount, checkout_ready: activeCount > 0, payment_method: "bank_transfer" });
+    return c.json({ invite_only: true, preview_count: previewCount, checkout_ready: activeCount > 0, payment_method: "bank_transfer" });
   });
   app.get("/live/store", (c) => c.html(storeIndexPage()));
   app.get("/api/live/avatar/:ref", (c) => {
@@ -289,10 +309,10 @@ export function registerLiveCommerce(app: App, db: DB) {
   });
   app.get("/api/live/store/:ref", (c) => {
     const ref = c.req.param("ref");
-    if (!/^[A-Za-z0-9_-]{16}$/.test(ref)) return c.notFound();
-    const storefront = db.prepare(`SELECT s.id,s.ref_code,s.status,h.name AS host_name,h.platform,
+    if (!/^[A-Za-z0-9_-]{12}$/.test(ref)) return c.notFound();
+    const storefront = db.prepare(`SELECT s.id,s.ref_code,s.short_code,s.status,h.name AS host_name,h.platform,
       EXISTS(SELECT 1 FROM live_host_avatars a WHERE a.storefront_id=s.id) AS has_avatar
-      FROM live_storefronts s JOIN live_host_applicants h ON h.id=s.applicant_id WHERE s.ref_code=?`).get(ref) as any;
+      FROM live_storefronts s JOIN live_host_applicants h ON h.id=s.applicant_id WHERE s.short_code=?`).get(ref) as any;
     if (!storefront) return c.notFound();
     const products = db.prepare(`SELECT p.id,p.brand,p.name,p.name_en,p.name_zh,p.description_en,p.description_zh,p.options_json,p.live_price,p.shipping_fee,p.stock_qty,p.product_url
       FROM live_storefront_products sp JOIN live_products p ON p.id=sp.product_id
@@ -300,12 +320,64 @@ export function registerLiveCommerce(app: App, db: DB) {
     const previewProducts = db.prepare(`SELECT p.id,p.brand,p.name,p.name_en,p.name_zh,p.volume FROM live_preview_products pp
       JOIN live_products p ON p.id=pp.product_id ORDER BY pp.sort_order`).all();
     const settings = db.prepare("SELECT support_phone,shipping_ko,shipping_en,shipping_zh,returns_ko,returns_en,returns_zh FROM live_checkout_settings WHERE id=1").get();
-    return c.json({ storefront: { ref_code: storefront.ref_code, status: storefront.status, host_name: storefront.host_name, platform: storefront.platform, has_avatar: Boolean(storefront.has_avatar) }, products, preview_products: previewProducts, checkout_ready: storefront.status === "active" && products.length > 0, payment_method: "bank_transfer", checkout_settings: settings });
+    return c.json({ storefront: { ref_code: storefront.ref_code, short_code: storefront.short_code, status: storefront.status, host_name: storefront.host_name, platform: storefront.platform, has_avatar: Boolean(storefront.has_avatar) }, products, preview_products: previewProducts, checkout_ready: storefront.status === "active" && products.length > 0, payment_method: "bank_transfer", checkout_settings: settings });
   });
-  app.get("/live/store/:ref", (c) => /^[A-Za-z0-9_-]{16}$/.test(c.req.param("ref")) ? c.html(shopPage(c.req.param("ref"))) : c.notFound());
+  app.get("/s/:ref", (c) => /^[A-Za-z0-9_-]{12}$/.test(c.req.param("ref")) && db.prepare("SELECT 1 FROM live_storefronts WHERE short_code=?").get(c.req.param("ref")) ? c.html(shopPage(c.req.param("ref"))) : c.notFound());
+  app.get("/live/store/:ref", (c) => c.notFound());
+  app.get("/d/:short", (c) => /^[A-Za-z0-9_-]{12}$/.test(c.req.param("short")) && db.prepare("SELECT 1 FROM live_storefronts WHERE short_code=?").get(c.req.param("short")) ? c.html(demoPage(c.req.param("short"))) : c.notFound());
+  app.get("/api/live/demo/:short", (c) => {
+    const short = c.req.param("short");
+    if (!/^[A-Za-z0-9_-]{12}$/.test(short)) return c.notFound();
+    const host = db.prepare(`SELECT s.id,s.short_code,h.name AS host_name,h.platform FROM live_storefronts s
+      JOIN live_host_applicants h ON h.id=s.applicant_id WHERE s.short_code=?`).get(short) as any;
+    if (!host) return c.notFound();
+    const products = db.prepare(`SELECT p.id,p.brand,p.name,p.name_en,p.name_zh,p.volume,p.retail_price,p.product_url
+      FROM live_preview_products pp JOIN live_products p ON p.id=pp.product_id ORDER BY pp.sort_order`).all() as any[];
+    return c.json({ host: { name: host.host_name, platform: host.platform, short_code: host.short_code },
+      products: products.map((p) => ({ ...p, demo_price: p.retail_price > 0 ? p.retail_price : 10000 })), demo: true });
+  });
+  app.post("/api/live/demo/:short/orders", async (c) => {
+    const short = c.req.param("short"), b = await json(c);
+    if (!/^[A-Za-z0-9_-]{12}$/.test(short) || !Array.isArray(b?.items) || !b.items.length || b.items.length > 20 || b.agreed !== true)
+      return fail(c, "체험 주문 상품과 동의를 확인해 주세요.");
+    const store = db.prepare("SELECT id FROM live_storefronts WHERE short_code=?").get(short) as { id: number } | undefined;
+    if (!store) return c.notFound();
+    const ids = b.items.map((item: any) => id(item?.product_id));
+    const quantities = b.items.map((item: any) => Number(item?.quantity));
+    if (ids.some((value: number) => !value) || new Set(ids).size !== ids.length || quantities.some((value: number) => !Number.isInteger(value) || value < 1 || value > 10))
+      return fail(c, "체험 주문 수량을 확인해 주세요.");
+    const found = db.prepare(`SELECT p.id,p.brand,p.name,p.retail_price FROM live_preview_products pp JOIN live_products p ON p.id=pp.product_id
+      WHERE p.id IN (${ids.map(() => "?").join(",")})`).all(...ids) as any[];
+    if (found.length !== ids.length) return fail(c, "체험 상품 목록이 변경되었습니다.", 409);
+    const items = ids.map((productId: number, index: number) => {
+      const p = found.find((row) => row.id === productId)!;
+      return { product_id: productId, brand: p.brand, name: p.name, quantity: quantities[index], demo_price: p.retail_price > 0 ? p.retail_price : 10000 };
+    });
+    const total = items.reduce((sum: number, item: any) => sum + item.demo_price * item.quantity, 0);
+    const orderCode = `DEMO-${randomBytes(12).toString("hex").toUpperCase()}`, now = Date.now();
+    db.prepare("INSERT INTO live_demo_orders(order_code,storefront_id,items_json,total_amount,created_at) VALUES(?,?,?,?,?)")
+      .run(orderCode,store.id,JSON.stringify(items),total,now);
+    return c.json({ order_code: orderCode, status: "pending", total_amount: total, status_url: `/d/order/${orderCode}` }, 201);
+  });
+  app.get("/api/live/demo/orders/:code", (c) => {
+    const orderCode = c.req.param("code");
+    if (!/^DEMO-[A-F0-9]{24}$/.test(orderCode)) return c.notFound();
+    const order = db.prepare(`SELECT o.order_code,o.items_json,o.total_amount,o.status,o.created_at,o.paid_at,s.short_code,h.name AS host_name
+      FROM live_demo_orders o JOIN live_storefronts s ON s.id=o.storefront_id JOIN live_host_applicants h ON h.id=s.applicant_id
+      WHERE o.order_code=?`).get(orderCode) as any;
+    return order ? c.json({ order: { ...order, items: JSON.parse(order.items_json), items_json: undefined }, demo: true }) : c.notFound();
+  });
+  app.post("/api/live/demo/orders/:code/pay", (c) => {
+    const orderCode = c.req.param("code");
+    if (!/^DEMO-[A-F0-9]{24}$/.test(orderCode)) return c.notFound();
+    const now = Date.now();
+    const result = db.prepare("UPDATE live_demo_orders SET status='paid',paid_at=? WHERE order_code=? AND status='pending'").run(now,orderCode);
+    return result.changes ? c.json({ success: true, simulated: true }) : fail(c, "이미 완료되었거나 없는 체험 주문입니다.", 409);
+  });
+  app.get("/d/order/:code", (c) => /^DEMO-[A-F0-9]{24}$/.test(c.req.param("code")) ? c.html(demoPage(c.req.param("code"))) : c.notFound());
   app.post("/api/live/store/:ref/orders", async (c) => {
     const ref = c.req.param("ref"), b = await json(c);
-    if (!/^[A-Za-z0-9_-]{16}$/.test(ref) || !b) return fail(c, "주문 정보를 확인해 주세요.");
+    if (!/^[A-Za-z0-9_-]{12}$/.test(ref) || !b) return fail(c, "주문 정보를 확인해 주세요.");
     const productId = id(b.product_id), quantity = Number(b.quantity);
     const field = (key: string, max: number) => typeof b[key] === "string" ? b[key].trim().slice(0, max) : "";
     const recipient = field("recipient_name", 100), phone = field("recipient_phone", 50), email = field("recipient_email", 254);
@@ -314,7 +386,7 @@ export function registerLiveCommerce(app: App, db: DB) {
     if (!productId || !Number.isInteger(quantity) || quantity < 1 || quantity > 20 || !recipient || !/^[+\d\s()-]{8,25}$/.test(phone) ||
       !/^[0-9-]{5,15}$/.test(postal) || !address || !depositor || (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) || b.agreed !== true)
       return fail(c, "수령인·연락처·주소·입금자명과 주문 동의를 확인해 주세요.");
-    const store = db.prepare("SELECT id,status,commission_bps FROM live_storefronts WHERE ref_code=?").get(ref) as { id: number; status: string; commission_bps: number } | undefined;
+    const store = db.prepare("SELECT id,status,commission_bps FROM live_storefronts WHERE short_code=?").get(ref) as { id: number; status: string; commission_bps: number } | undefined;
     if (!store || store.status !== "active") return fail(c, "이 판매 채널은 아직 주문을 받지 않습니다.", 409);
     const product = db.prepare(`SELECT p.id,p.name,p.name_en,p.live_price,p.shipping_fee,p.stock_qty,p.options_json FROM live_products p
       JOIN live_storefront_products sp ON sp.product_id=p.id WHERE sp.storefront_id=? AND p.id=? AND p.status='available'
@@ -340,13 +412,13 @@ export function registerLiveCommerce(app: App, db: DB) {
     const orderCode = c.req.param("code");
     if (!/^LC-[A-F0-9]{24}$/.test(orderCode)) return c.notFound();
     const row = db.prepare(`SELECT o.order_code,o.product_name,o.option_name,o.quantity,o.total_amount,o.payment_status,o.fulfillment_status,o.created_at,
-      s.ref_code,h.name AS host_name FROM live_orders o JOIN live_storefronts s ON s.id=o.storefront_id
+      s.short_code,h.name AS host_name FROM live_orders o JOIN live_storefronts s ON s.id=o.storefront_id
       JOIN live_host_applicants h ON h.id=s.applicant_id WHERE o.order_code=?`).get(orderCode) as any;
     return row ? c.json({ order: row, bank: row.payment_status === "pending" ? bankAccount : null }) : c.notFound();
   });
   app.get("/live/order/:code", (c) => /^LC-[A-F0-9]{24}$/.test(c.req.param("code")) ? c.html(`<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>주문 확인 · Seoul Scent</title><link rel="stylesheet" href="/assets/live-commerce.css"><script src="/assets/live-commerce.js" defer></script></head><body data-commerce-tab="receipt" data-order="${escape(c.req.param("code"))}"><main id="commerce-root" class="commerce-shop"></main></body></html>`) : c.notFound());
   const hostByToken = (token: string) => /^[A-Za-z0-9_-]{43}$/.test(token)
-    ? db.prepare(`SELECT s.id,s.ref_code,s.status,s.commission_bps,h.name AS host_name,h.platform,
+    ? db.prepare(`SELECT s.id,s.ref_code,s.short_code,s.status,s.commission_bps,h.name AS host_name,h.platform,
       EXISTS(SELECT 1 FROM live_host_avatars a WHERE a.storefront_id=s.id) AS has_avatar
       FROM live_storefronts s JOIN live_host_applicants h ON h.id=s.applicant_id WHERE s.host_token_hash=?`).get(hash(token)) as any
     : null;
@@ -358,7 +430,7 @@ export function registerLiveCommerce(app: App, db: DB) {
       FROM live_orders WHERE storefront_id=? AND payment_status='paid'`).get(storefront.id);
     const sessions = db.prepare(`SELECT id,platform,started_at,ended_at,source,ended_source FROM live_sessions
       WHERE storefront_id=? ORDER BY started_at DESC LIMIT 30`).all(storefront.id);
-    return c.json({ host: { name: storefront.host_name, ref_code: storefront.ref_code, status: storefront.status, commission_rate: storefront.commission_bps / 100, has_avatar: Boolean(storefront.has_avatar) }, stats, sessions });
+    return c.json({ host: { name: storefront.host_name, short_code: storefront.short_code, ref_code: storefront.ref_code, status: storefront.status, commission_rate: storefront.commission_bps / 100, has_avatar: Boolean(storefront.has_avatar) }, stats, sessions });
   });
   app.get("/live/host/:token", (c) => /^[A-Za-z0-9_-]{43}$/.test(c.req.param("token")) ? c.html(hostPage(c.req.param("token"))) : c.notFound());
   app.post("/api/live/host/:token/avatar", async (c) => {
@@ -434,6 +506,12 @@ export function registerLiveCommerce(app: App, db: DB) {
       COALESCE(SUM(CASE WHEN payment_status='paid' THEN total_amount-shipping_fee ELSE 0 END),0) AS sales,
       COALESCE(SUM(CASE WHEN payment_status='paid' AND settled_at=0 THEN (total_amount-shipping_fee)*commission_bps/10000 ELSE 0 END),0) AS unsettled_commission
       FROM live_orders`).get() });
+  });
+  app.get("/api/work/admin/live/demo-orders", (c) => {
+    if (!admin(c)) return fail(c, "접근 권한이 없습니다.", 403);
+    return c.json({ orders: db.prepare(`SELECT o.order_code,o.items_json,o.total_amount,o.status,o.created_at,o.paid_at,h.name AS host_name,s.short_code
+      FROM live_demo_orders o JOIN live_storefronts s ON s.id=o.storefront_id JOIN live_host_applicants h ON h.id=s.applicant_id
+      ORDER BY o.id DESC LIMIT 200`).all() });
   });
   app.post("/api/work/admin/live/orders/:id/confirm-payment", async (c) => {
     if (!admin(c)) return fail(c, "접근 권한이 없습니다.", 403);
