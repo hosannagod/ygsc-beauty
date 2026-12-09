@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import ExcelJS from "exceljs";
 import { openDb, hashPassword } from "../src/seoul/db.js";
 import { createApp } from "../src/seoul/app.js";
 
@@ -194,5 +195,53 @@ test("demo checkout records cart and simulated payment without affecting real sa
     const real = await (await admin("/api/work/admin/live/orders")).json() as any;
     assert.equal(real.summary.orders, 0);
     assert.equal(real.summary.sales, 0);
+  } finally { db.close(); }
+});
+
+test("real cart makes one bank order with multiple supplier line items", async () => {
+  const db = openDb(":memory:");
+  try {
+    const now = Date.now(), password = "Test-password-123!";
+    db.prepare("INSERT INTO users(email,name,role,password_hash) VALUES('admin@example.com','Admin','admin',?)").run(hashPassword(password));
+    db.prepare("INSERT INTO live_host_applicants(email,name,phone,source,status,created_at,updated_at) VALUES('host@example.com','Host','01012345678','test','info_submitted',?,?)").run(now,now);
+    db.prepare("INSERT INTO live_suppliers(name,created_at,updated_at) VALUES('Supplier One',?,?),('Supplier Two',?,?)").run(now,now,now,now);
+    const addProduct = db.prepare(`INSERT INTO live_products(source_key,supplier_id,category,name,live_price,shipping_fee,stock_qty,status,created_at,updated_at)
+      VALUES(?,?,'화장품',?,?,?,50,'available',?,?)`);
+    addProduct.run("cart:1",1,"Cream",10000,2500,now,now);
+    addProduct.run("cart:2",1,"Toner",5000,3000,now,now);
+    addProduct.run("cart:3",2,"Serum",3000,2000,now,now);
+    const app = createApp(db);
+    const login = await app.request("/api/login",{ method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({email:"admin@example.com",password}) });
+    const cookie = login.headers.get("set-cookie")!.split(";")[0];
+    const admin = (path: string,method="GET",body?:object) => app.request(path,{method,headers:{Cookie:cookie,...(body?{"Content-Type":"application/json"}:{})},body:body?JSON.stringify(body):undefined});
+    const created = (await (await admin("/api/work/admin/live/storefronts/setup","POST",{})).json() as any).created[0];
+    assert.equal((await admin(`/api/work/admin/live/storefronts/${created.id}/products`,"PUT",{product_ids:[1,2,3]})).status,200);
+    assert.equal((await admin("/api/work/admin/live/checkout-settings","PUT",{
+      support_phone:"01012345678",shipping_ko:"국내 배송은 주문 후 진행합니다.",shipping_en:"Domestic shipping after order confirmation.",shipping_zh:"订单确认后安排韩国国内配送。",
+      returns_ko:"반품과 교환은 고객센터로 문의해 주세요.",returns_en:"Contact support about returns and exchanges.",returns_zh:"退换货请联系客服咨询。",
+    })).status,200);
+    assert.equal((await admin(`/api/work/admin/live/storefronts/${created.id}`,"PATCH",{status:"active",commission_rate:15})).status,200);
+    const base = created.public_url.replace("/s/","/api/live/store/");
+    const body = { items:[{product_id:1,quantity:2},{product_id:2,quantity:1},{product_id:3,quantity:1}],recipient_name:"Buyer",recipient_phone:"01012345678",postal_code:"12345",address:"Test street",depositor_name:"Buyer",agreed:true };
+    const place = (input: object) => app.request(`${base}/orders`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(input)});
+    assert.equal((await place({...body,items:[body.items[0],body.items[0]]})).status,400);
+    const response = await place(body);
+    assert.equal(response.status,201);
+    const order = await response.json() as any;
+    assert.equal(order.total_amount,33000); // products 28000 + max(2500,3000) for supplier 1 + 2000 for supplier 2
+    const receipt = await (await app.request(`/api/live/orders/${order.order_code}`)).json() as any;
+    assert.equal(receipt.order.items.length,3);
+    assert.equal(receipt.order.shipping_fee,5000);
+    assert.equal((await (await admin("/api/work/admin/live/orders")).json() as any).orders[0].items_json.includes("Toner"),true);
+    const exportResponse = await admin("/api/work/admin/live/orders.xlsx");
+    assert.equal(exportResponse.status,200);
+    const workbook = new ExcelJS.Workbook();
+    await workbook.xlsx.load(Buffer.from(await exportResponse.arrayBuffer()) as any);
+    assert.equal(workbook.worksheets[0].rowCount,4);
+    assert.equal(workbook.worksheets[0].getRow(2).getCell(12).value,33000);
+    assert.equal(workbook.worksheets[0].getRow(3).getCell(12).value,"");
+    const largeCart = await place({ ...body, items: body.items.map((item) => ({ ...item, quantity: 10 })) });
+    assert.equal(largeCart.status,201); // A cart may exceed the legacy single-line quantity limit of 20.
+    assert.equal((await (await admin("/api/work/admin/live/orders")).json() as any).orders.length,2);
   } finally { db.close(); }
 });

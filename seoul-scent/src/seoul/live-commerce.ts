@@ -81,6 +81,14 @@ export function initializeLiveCommerce(db: DB) {
   );
   CREATE INDEX IF NOT EXISTS live_orders_storefront ON live_orders(storefront_id,created_at);
   CREATE INDEX IF NOT EXISTS live_orders_status ON live_orders(payment_status,fulfillment_status,created_at);
+  CREATE TABLE IF NOT EXISTS live_order_items (
+    id INTEGER PRIMARY KEY, order_id INTEGER NOT NULL REFERENCES live_orders(id) ON DELETE CASCADE,
+    product_id INTEGER NOT NULL REFERENCES live_products(id), supplier_id INTEGER NOT NULL REFERENCES live_suppliers(id),
+    product_name TEXT NOT NULL, option_name TEXT NOT NULL DEFAULT '', quantity INTEGER NOT NULL CHECK(quantity BETWEEN 1 AND 20),
+    unit_price INTEGER NOT NULL CHECK(unit_price > 0)
+  );
+  CREATE INDEX IF NOT EXISTS live_order_items_product ON live_order_items(product_id);
+  CREATE INDEX IF NOT EXISTS live_order_items_order ON live_order_items(order_id);
   CREATE TABLE IF NOT EXISTS live_payments (
     id INTEGER PRIMARY KEY, order_id INTEGER NOT NULL REFERENCES live_orders(id),
     provider TEXT NOT NULL, provider_payment_key TEXT NOT NULL UNIQUE,
@@ -110,6 +118,10 @@ export function initializeLiveCommerce(db: DB) {
   CREATE INDEX IF NOT EXISTS live_sessions_recent ON live_sessions(started_at DESC);`);
   const orderColumns = new Set((db.prepare("PRAGMA table_info(live_orders)").all() as { name: string }[]).map((row) => row.name));
   if (!orderColumns.has("depositor_name")) db.exec("ALTER TABLE live_orders ADD COLUMN depositor_name TEXT NOT NULL DEFAULT ''");
+  db.exec(`INSERT INTO live_order_items(order_id,product_id,supplier_id,product_name,option_name,quantity,unit_price)
+    SELECT o.id,o.product_id,p.supplier_id,o.product_name,o.option_name,o.quantity,o.unit_price
+    FROM live_orders o JOIN live_products p ON p.id=o.product_id
+    WHERE p.supplier_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM live_order_items i WHERE i.order_id=o.id)`);
   const paymentColumns = new Set((db.prepare("PRAGMA table_info(live_payments)").all() as { name: string }[]).map((row) => row.name));
   if (!paymentColumns.has("bank_reference")) db.exec("ALTER TABLE live_payments ADD COLUMN bank_reference TEXT NOT NULL DEFAULT ''");
   db.exec("CREATE UNIQUE INDEX IF NOT EXISTS live_payments_bank_reference ON live_payments(bank_reference) WHERE provider='manual_bank' AND bank_reference!=''");
@@ -314,7 +326,7 @@ export function registerLiveCommerce(app: App, db: DB) {
       EXISTS(SELECT 1 FROM live_host_avatars a WHERE a.storefront_id=s.id) AS has_avatar
       FROM live_storefronts s JOIN live_host_applicants h ON h.id=s.applicant_id WHERE s.short_code=?`).get(ref) as any;
     if (!storefront) return c.notFound();
-    const products = db.prepare(`SELECT p.id,p.brand,p.name,p.name_en,p.name_zh,p.description_en,p.description_zh,p.options_json,p.live_price,p.shipping_fee,p.stock_qty,p.product_url
+    const products = db.prepare(`SELECT p.id,p.supplier_id,p.brand,p.name,p.name_en,p.name_zh,p.description_en,p.description_zh,p.options_json,p.live_price,p.shipping_fee,p.stock_qty,p.product_url
       FROM live_storefront_products sp JOIN live_products p ON p.id=sp.product_id
       WHERE sp.storefront_id=? AND p.status='available' AND p.live_price>0 AND p.stock_qty>0 AND p.shipping_fee>=0 AND p.supplier_id IS NOT NULL ORDER BY p.brand,p.name`).all(storefront.id);
     const previewProducts = db.prepare(`SELECT p.id,p.brand,p.name,p.name_en,p.name_zh,p.volume FROM live_preview_products pp
@@ -378,31 +390,53 @@ export function registerLiveCommerce(app: App, db: DB) {
   app.post("/api/live/store/:ref/orders", async (c) => {
     const ref = c.req.param("ref"), b = await json(c);
     if (!/^[A-Za-z0-9_-]{12}$/.test(ref) || !b) return fail(c, "주문 정보를 확인해 주세요.");
-    const productId = id(b.product_id), quantity = Number(b.quantity);
+    const requested = Array.isArray(b.items) ? b.items : [{ product_id: b.product_id, option_name: b.option_name, quantity: b.quantity }];
     const field = (key: string, max: number) => typeof b[key] === "string" ? b[key].trim().slice(0, max) : "";
     const recipient = field("recipient_name", 100), phone = field("recipient_phone", 50), email = field("recipient_email", 254);
     const postal = field("postal_code", 15), address = field("address", 300), detail = field("address_detail", 150), depositor = field("depositor_name", 100);
-    const option = field("option_name", 100);
-    if (!productId || !Number.isInteger(quantity) || quantity < 1 || quantity > 20 || !recipient || !/^[+\d\s()-]{8,25}$/.test(phone) ||
+    if (!requested.length || requested.length > 20 || !recipient || !/^[+\d\s()-]{8,25}$/.test(phone) ||
       !/^[0-9-]{5,15}$/.test(postal) || !address || !depositor || (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) || b.agreed !== true)
       return fail(c, "수령인·연락처·주소·입금자명과 주문 동의를 확인해 주세요.");
     const store = db.prepare("SELECT id,status,commission_bps FROM live_storefronts WHERE short_code=?").get(ref) as { id: number; status: string; commission_bps: number } | undefined;
     if (!store || store.status !== "active") return fail(c, "이 판매 채널은 아직 주문을 받지 않습니다.", 409);
-    const product = db.prepare(`SELECT p.id,p.name,p.name_en,p.live_price,p.shipping_fee,p.stock_qty,p.options_json FROM live_products p
+    const productQuery = db.prepare(`SELECT p.id,p.supplier_id,p.name,p.name_en,p.live_price,p.shipping_fee,p.stock_qty,p.options_json FROM live_products p
       JOIN live_storefront_products sp ON sp.product_id=p.id WHERE sp.storefront_id=? AND p.id=? AND p.status='available'
-      AND p.live_price>0 AND p.stock_qty>0 AND p.shipping_fee>=0 AND p.supplier_id IS NOT NULL`).get(store.id, productId) as any;
-    if (!product) return fail(c, "판매 가능한 상품을 찾을 수 없습니다.", 409);
-    let options: string[] = []; try { options = JSON.parse(product.options_json || "[]"); } catch {}
-    if ((options.length && !options.includes(option)) || (!options.length && option)) return fail(c, "상품 옵션을 다시 선택해 주세요.");
-    const reserved = db.prepare(`SELECT COALESCE(SUM(quantity),0) AS count FROM live_orders WHERE product_id=? AND payment_status IN ('pending','paid')`).get(productId) as { count: number };
-    if (quantity > product.stock_qty - reserved.count) return fail(c, "주문 가능한 재고가 부족합니다.", 409);
+      AND p.live_price>0 AND p.stock_qty>0 AND p.shipping_fee>=0 AND p.supplier_id IS NOT NULL`);
+    const reservedQuery = db.prepare(`SELECT COALESCE(SUM(i.quantity),0) AS count FROM live_order_items i
+      JOIN live_orders o ON o.id=i.order_id WHERE i.product_id=? AND o.payment_status IN ('pending','paid')`);
+    const lines: { product: any; option: string; quantity: number }[] = [];
+    const requestedByProduct = new Map<number, number>(), seen = new Set<string>();
+    for (const item of requested) {
+      const productId = id(item?.product_id), quantity = Number(item?.quantity);
+      const option = typeof item?.option_name === "string" ? item.option_name.trim().slice(0, 100) : "";
+      if (!productId || !Number.isInteger(quantity) || quantity < 1 || quantity > 20 || seen.has(`${productId}:${option}`))
+        return fail(c, "상품·옵션·수량을 확인해 주세요.");
+      seen.add(`${productId}:${option}`);
+      const product = productQuery.get(store.id,productId) as any;
+      if (!product) return fail(c, "판매 가능한 상품을 찾을 수 없습니다.", 409);
+      let options: string[] = []; try { options = JSON.parse(product.options_json || "[]"); } catch {}
+      if ((options.length && !options.includes(option)) || (!options.length && option)) return fail(c, "상품 옵션을 다시 선택해 주세요.");
+      lines.push({ product, option, quantity });
+      requestedByProduct.set(productId,(requestedByProduct.get(productId) || 0) + quantity);
+    }
+    for (const [productId, quantity] of requestedByProduct) {
+      const product = lines.find((line) => line.product.id === productId)!.product;
+      const reserved = reservedQuery.get(productId) as { count: number };
+      if (quantity > product.stock_qty - reserved.count) return fail(c, "주문 가능한 재고가 부족합니다.", 409);
+    }
     const now = Date.now(), orderCode = `LC-${randomBytes(12).toString("hex").toUpperCase()}`;
-    const total = product.live_price * quantity + product.shipping_fee;
+    const shippingBySupplier = new Map<number, number>();
+    for (const { product } of lines) shippingBySupplier.set(product.supplier_id,Math.max(shippingBySupplier.get(product.supplier_id) || 0,product.shipping_fee));
+    const shippingFee = [...shippingBySupplier.values()].reduce((sum, fee) => sum + fee, 0);
+    const total = lines.reduce((sum, line) => sum + line.product.live_price * line.quantity, shippingFee);
+    const first = lines[0];
     db.transaction(() => {
       const result = db.prepare(`INSERT INTO live_orders(order_code,storefront_id,product_id,product_name,option_name,quantity,unit_price,shipping_fee,total_amount,commission_bps,
         recipient_name,recipient_phone,recipient_email,postal_code,address,address_detail,depositor_name,created_at,updated_at)
-        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(orderCode,store.id,product.id,product.name,option,quantity,product.live_price,product.shipping_fee,total,store.commission_bps,
+        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(orderCode,store.id,first.product.id,lines.length > 1 ? `${first.product.name} 외 ${lines.length - 1}종` : first.product.name,first.option,first.quantity,first.product.live_price,shippingFee,total,store.commission_bps,
           recipient,phone,email,postal,address,detail,depositor,now,now);
+      const addLine = db.prepare("INSERT INTO live_order_items(order_id,product_id,supplier_id,product_name,option_name,quantity,unit_price) VALUES(?,?,?,?,?,?,?)");
+      for (const line of lines) addLine.run(result.lastInsertRowid,line.product.id,line.product.supplier_id,line.product.name,line.option,line.quantity,line.product.live_price);
       db.prepare(`INSERT INTO live_payments(order_id,provider,provider_payment_key,method,status,virtual_account_bank,virtual_account_number,created_at,updated_at)
         VALUES(?,'manual_bank',?,'bank_transfer','awaiting_deposit',?,?,?,?)`).run(result.lastInsertRowid,orderCode,bankAccount.bank,bankAccount.account,now,now);
     })();
@@ -411,10 +445,12 @@ export function registerLiveCommerce(app: App, db: DB) {
   app.get("/api/live/orders/:code", (c) => {
     const orderCode = c.req.param("code");
     if (!/^LC-[A-F0-9]{24}$/.test(orderCode)) return c.notFound();
-    const row = db.prepare(`SELECT o.order_code,o.product_name,o.option_name,o.quantity,o.total_amount,o.payment_status,o.fulfillment_status,o.created_at,
+    const row = db.prepare(`SELECT o.id,o.order_code,o.product_name,o.option_name,o.quantity,o.shipping_fee,o.total_amount,o.payment_status,o.fulfillment_status,o.created_at,
       s.short_code,h.name AS host_name FROM live_orders o JOIN live_storefronts s ON s.id=o.storefront_id
       JOIN live_host_applicants h ON h.id=s.applicant_id WHERE o.order_code=?`).get(orderCode) as any;
-    return row ? c.json({ order: row, bank: row.payment_status === "pending" ? bankAccount : null }) : c.notFound();
+    if (!row) return c.notFound();
+    const items = db.prepare("SELECT product_name,option_name,quantity,unit_price FROM live_order_items WHERE order_id=? ORDER BY id").all(row.id);
+    return c.json({ order: { ...row, id: undefined, items }, bank: row.payment_status === "pending" ? bankAccount : null });
   });
   app.get("/live/order/:code", (c) => /^LC-[A-F0-9]{24}$/.test(c.req.param("code")) ? c.html(`<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>주문 확인 · Seoul Scent</title><link rel="stylesheet" href="/assets/live-commerce.css"><script src="/assets/live-commerce.js" defer></script></head><body data-commerce-tab="receipt" data-order="${escape(c.req.param("code"))}"><main id="commerce-root" class="commerce-shop"></main></body></html>`) : c.notFound());
   const hostByToken = (token: string) => /^[A-Za-z0-9_-]{43}$/.test(token)
@@ -497,7 +533,9 @@ export function registerLiveCommerce(app: App, db: DB) {
   });
   app.get("/api/work/admin/live/orders", (c) => {
     if (!admin(c)) return fail(c, "접근 권한이 없습니다.", 403);
-    const rows = db.prepare(`SELECT o.*,h.name AS host_name,s.ref_code,p.brand,su.name AS supplier_name,pay.bank_reference
+    const rows = db.prepare(`SELECT o.*,h.name AS host_name,s.ref_code,p.brand,su.name AS supplier_name,pay.bank_reference,
+      (SELECT json_group_array(json_object('product_name',i.product_name,'option_name',i.option_name,'quantity',i.quantity,'unit_price',i.unit_price,'supplier_name',si.name))
+       FROM live_order_items i LEFT JOIN live_suppliers si ON si.id=i.supplier_id WHERE i.order_id=o.id) AS items_json
       FROM live_orders o JOIN live_storefronts s ON s.id=o.storefront_id
       JOIN live_host_applicants h ON h.id=s.applicant_id JOIN live_products p ON p.id=o.product_id
       LEFT JOIN live_suppliers su ON su.id=p.supplier_id LEFT JOIN live_payments pay ON pay.order_id=o.id AND pay.provider='manual_bank'
@@ -597,8 +635,13 @@ export function registerLiveCommerce(app: App, db: DB) {
       LEFT JOIN live_suppliers su ON su.id=p.supplier_id LEFT JOIN live_payments pay ON pay.order_id=o.id AND pay.provider='manual_bank'
       ORDER BY o.id DESC`).all() as any[];
     const workbook = new ExcelJS.Workbook(), sheet = workbook.addWorksheet("Live Orders");
-    sheet.columns = ["주문번호","주문일시","호스트","판매코드","공급사","브랜드","상품","옵션","수량","결제금액","결제상태","배송상태","수령인","입금자명","은행 거래 참조","연락처","이메일","우편번호","주소","상세주소","택배사","송장번호","호스트 수수료","정산일시"].map((header) => ({ header, width: 18 }));
-    for (const row of rows) sheet.addRow([row.order_code,new Date(row.created_at).toISOString(),row.host_name,row.ref_code,row.supplier_name,row.brand,row.product_name,row.option_name,row.quantity,row.total_amount,row.payment_status,row.fulfillment_status,row.recipient_name,row.depositor_name,row.bank_reference,row.recipient_phone,row.recipient_email,row.postal_code,row.address,row.address_detail,row.carrier,row.tracking_number,Math.floor((row.total_amount-row.shipping_fee)*row.commission_bps/10000),row.settled_at ? new Date(row.settled_at).toISOString() : ""]);
+    sheet.columns = ["주문번호","주문일시","호스트","판매코드","공급사","브랜드","상품","옵션","수량","품목 금액","배송비","주문 총액","결제상태","배송상태","수령인","입금자명","은행 거래 참조","연락처","이메일","우편번호","주소","상세주소","택배사","송장번호","호스트 수수료","정산일시"].map((header) => ({ header, width: 18 }));
+    const linesForOrder = db.prepare(`SELECT i.*,p.brand,su.name AS supplier_name FROM live_order_items i
+      JOIN live_products p ON p.id=i.product_id LEFT JOIN live_suppliers su ON su.id=i.supplier_id WHERE i.order_id=? ORDER BY i.id`);
+    for (const row of rows) {
+      const items = linesForOrder.all(row.id) as any[];
+      for (const [index,item] of items.entries()) sheet.addRow([row.order_code,new Date(row.created_at).toISOString(),row.host_name,row.ref_code,item.supplier_name,item.brand,item.product_name,item.option_name,item.quantity,item.unit_price*item.quantity,index===0?row.shipping_fee:"",index===0?row.total_amount:"",row.payment_status,row.fulfillment_status,row.recipient_name,row.depositor_name,row.bank_reference,row.recipient_phone,row.recipient_email,row.postal_code,row.address,row.address_detail,row.carrier,row.tracking_number,index===0?Math.floor((row.total_amount-row.shipping_fee)*row.commission_bps/10000):"",row.settled_at ? new Date(row.settled_at).toISOString() : ""]);
+    }
     const buffer = await workbook.xlsx.writeBuffer();
     return new Response(buffer as any, { headers: { "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "Content-Disposition": "attachment; filename=seoul-scent-live-orders.xlsx" } });
   });

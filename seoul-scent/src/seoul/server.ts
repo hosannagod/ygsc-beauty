@@ -19,6 +19,7 @@ const app = createApp(
     ? [
         "https://www.seoulscent.kr",
         "https://seoulscent.kr",
+        "https://live.seoulscent.kr",
         "https://seoul-scent.onrender.com",
       ]
     : [],
