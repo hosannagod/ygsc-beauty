@@ -13,9 +13,16 @@ async function request(path, body) {
 const form = document.querySelector("#auth-form");
 const campaignParam = new URLSearchParams(location.search).get("campaign");
 const campaignId = campaignParam && /^[1-9]\d{0,8}$/.test(campaignParam) ? campaignParam : null;
+const liveApply = new URLSearchParams(location.search).get("live") === "1";
 if (campaignId) {
   const registerLink = document.querySelector('.auth-register-cta[href="/register"]');
   if (registerLink) registerLink.href = `/register?campaign=${campaignId}`;
+}
+if (liveApply) {
+  const registerLink = document.querySelector('.auth-register-cta[href="/register"]');
+  if (registerLink) registerLink.href = "/register?live=1";
+  const loginLink = document.querySelector('.switch a[href="/login"]');
+  if (loginLink) loginLink.href = "/login?live=1";
 }
 if (form)
   form.addEventListener("submit", async (event) => {
@@ -29,7 +36,7 @@ if (form)
         `/api/${form.dataset.mode}`,
         Object.fromEntries(new FormData(form)),
       );
-      location.assign(campaignId && data.user?.role === "influencer" ? `/campaigns/${campaignId}` : data.redirect);
+      location.assign(campaignId && data.user?.role === "influencer" ? `/campaigns/${campaignId}` : liveApply && data.user?.role === "influencer" && data.redirect.startsWith("/dashboard") ? "/live/apply" : data.redirect);
     } catch (e) {
       error.textContent = e.message;
       error.hidden = false;

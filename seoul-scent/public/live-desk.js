@@ -22,6 +22,7 @@
   }
   if (mode === "apply") {
     const form = document.getElementById("live-apply-form");
+    if (!form) return;
     form.addEventListener("submit", async (event) => {
       event.preventDefault();
       const button = form.querySelector("button[type=submit]");

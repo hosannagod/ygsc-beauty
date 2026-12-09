@@ -8,7 +8,7 @@ test("live desk keeps applicants admin-only and emails selected people once", as
   const db = openDb(":memory:");
   const app = createApp(db);
   const pass = "Test-password-123!";
-  for (const [email, role] of [["admin@example.com", "admin"], ["brand@example.com", "brand"]])
+  for (const [email, role] of [["admin@example.com", "admin"], ["brand@example.com", "brand"], ["creator@example.com", "influencer"]])
     db.prepare("INSERT INTO users(email,name,role,password_hash) VALUES(?,?,?,?)")
       .run(email, role, role, hashPassword(pass));
   const login = async (email: string) => {
@@ -21,6 +21,7 @@ test("live desk keeps applicants admin-only and emails selected people once", as
   };
   const adminCookie = await login("admin@example.com");
   const brandCookie = await login("brand@example.com");
+  const creatorCookie = await login("creator@example.com");
   const request = (path: string, method = "GET", data?: unknown, cookie = "") => app.request(path, {
     method, headers: { Cookie: cookie, ...(data ? { "Content-Type": "application/json" } : {}) },
     body: data ? JSON.stringify(data) : undefined,
@@ -32,11 +33,23 @@ test("live desk keeps applicants admin-only and emails selected people once", as
   }, adminCookie);
   assert.equal(imported.status, 200, await imported.clone().text());
   assert.deepEqual(await imported.json(), { added: 1, skipped: 0 });
-  const publicApply = await request("/api/live/apply", "POST", {
-    name: "Test Host", email: "host@example.com", phone: "Contact by Kakao",
+  const hostApplication = {
+    name: "Test Host", email: "creator@example.com", phone: "Contact by Kakao",
     language_targets: "English", platform: "Instagram", channel_url: "@testhost",
     experience: "6-10", availability: "Weekday evenings", privacy_consent: true,
-  });
+  };
+  assert.equal((await request("/api/live/apply", "POST", hostApplication)).status, 401);
+  assert.equal((await request("/api/live/apply", "POST", hostApplication, brandCookie)).status, 403);
+  assert.equal((await request("/api/live/apply", "POST", hostApplication, creatorCookie)).status, 403);
+  const guestPage = await request("/live/apply");
+  assert.match(await guestPage.text(), /가입·로그인 후 신청하세요/);
+  const basicPage = await request("/live/apply", "GET", undefined, creatorCookie);
+  assert.match(await basicPage.text(), /브론즈 인증 후 신청하세요/);
+  db.prepare("UPDATE influencer_profiles SET onboarding_approved=1 WHERE user_id=(SELECT id FROM users WHERE email='creator@example.com')").run();
+  assert.equal((await request("/api/live/apply", "POST", { ...hostApplication, email: "other@example.com" }, creatorCookie)).status, 409);
+  const eligiblePage = await request("/live/apply", "GET", undefined, creatorCookie);
+  assert.match(await eligiblePage.text(), /value="creator@example.com"/);
+  const publicApply = await request("/api/live/apply", "POST", hostApplication, creatorCookie);
   assert.equal(publicApply.status, 200, await publicApply.clone().text());
   const duplicate = await request("/api/work/admin/live/applicants/import", "POST", {
     rows: [{ name: "Amara Chen", email: "AMARA@example.com", phone: "01012345678" }],
