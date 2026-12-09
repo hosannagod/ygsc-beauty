@@ -1289,6 +1289,36 @@ export function registerWorkflow(
       return c.json(result);
     }),
   );
+  app.patch(
+    "/api/work/admin/applications/:id/content-links/:linkId",
+    wrap(async (c) => {
+      const admin = role(c, "admin"), b = await body(c);
+      const a = applicationFor(db, id(c), admin);
+      if (b.confirm_email?.trim().toLowerCase() !== a.influencer_email.toLowerCase())
+        fail("신청자 이메일을 확인해 주세요.", 409);
+      const linkId = integer(Number(c.req.param("linkId")), "콘텐츠 링크 ID", 1);
+      const url = externalLink(b.url, false);
+      const result = db.transaction(() => {
+        const link = db.prepare("SELECT id,url FROM application_content_links WHERE id=? AND application_id=?")
+          .get(linkId, a.id) as { id: number; url: string } | undefined;
+        if (!link) throw new WorkflowError("수정할 링크를 찾을 수 없습니다.", 404);
+        if (link.url === url) return { success: true, already_exists: true };
+        if (db.prepare("SELECT 1 FROM application_content_links WHERE application_id=? AND url=? AND id!=?").get(a.id,url,linkId))
+          fail("이미 등록된 링크입니다.", 409);
+        db.prepare("UPDATE application_content_links SET url=?,updated_at=? WHERE id=?")
+          .run(url,Date.now(),linkId);
+        const first = db.prepare("SELECT url FROM application_content_links WHERE application_id=? ORDER BY id LIMIT 1")
+          .get(a.id) as { url: string };
+        db.prepare("UPDATE applications SET final_url=?,updated_at=CURRENT_TIMESTAMP WHERE id=?")
+          .run(first.url,a.id);
+        event(db,a,admin.id,a.status,"관리자가 참여자 요청으로 최종 SNS 게시물 링크를 수정했습니다.",url);
+        db.prepare("INSERT INTO admin_audit(actor_id,target_user_id,action,note,created_at) VALUES(?,?,?,?,?)")
+          .run(admin.id,a.influencer_id,"application_content_link_edit",`application:${a.id};link:${linkId};url:${url}`,Date.now());
+        return { success: true, already_exists: false };
+      })();
+      return c.json(result);
+    }),
+  );
   app.post(
     "/api/work/admin/applications/:id/reopen-participation",
     wrap(async (c) => {

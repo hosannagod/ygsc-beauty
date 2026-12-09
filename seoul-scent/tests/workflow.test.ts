@@ -2410,6 +2410,14 @@ test("admin can record a participant's first and second final links with an audi
     assert.equal(detail.application.status, "final_submitted");
     assert.deepEqual(detail.application.content_links.map((link: any) => link.url), [first, second]);
     assert.equal((f.db.prepare("SELECT COUNT(*) count FROM admin_audit WHERE action='application_content_link_add' AND target_user_id=?").get(f.ids.influencer) as any).count, 2);
+    const corrected = "https://www.instagram.com/reel/first/?knvt=corrected";
+    const edit = `${path}/${detail.application.content_links[0].id}`;
+    assert.equal((await f.req("brand", edit, "PATCH", { confirm_email: email, url: corrected })).status, 403);
+    assert.equal((await f.req("admin", edit, "PATCH", { confirm_email: "wrong@test.com", url: corrected })).status, 409);
+    assert.equal((await f.req("admin", edit, "PATCH", { confirm_email: email, url: corrected })).status, 200);
+    const correctedDetail = (await (await f.req("admin", `/applications/${applicationId}`)).json()) as any;
+    assert.deepEqual(correctedDetail.application.content_links.map((link: any) => link.url), [corrected, second]);
+    assert.equal(correctedDetail.application.final_url, corrected);
   } finally {
     f.db.close();
   }
