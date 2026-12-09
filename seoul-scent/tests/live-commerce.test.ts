@@ -27,7 +27,9 @@ test("live storefronts are issued only for completed hosts and keep checkout clo
     assert.equal(created.length, 1);
     const index = await app.request("/api/live/stores");
     assert.equal(index.status, 200);
-    assert.equal((await index.json() as any).hosts[0].ref_code.length, 16);
+    const indexData = await index.json() as any;
+    assert.equal(indexData.hosts[0].ref_code.length, 16);
+    assert.equal(indexData.checkout_ready, false);
     assert.equal((await app.request("/live/store")).status, 200);
     assert.equal((await admin("/api/work/admin/live/preview-products", "POST", { product_ids: [1] })).status, 200);
     const avatar = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aSAAAAABJRU5ErkJggg==";
@@ -117,6 +119,7 @@ test("bank transfer order stays unpaid until an admin matches the bank transacti
       returns_ko: "반품과 교환은 고객센터로 문의해 주세요.", returns_en: "Contact support about returns and exchanges.", returns_zh: "退换货请联系客服咨询。",
     })).status, 200);
     assert.equal((await admin(`/api/work/admin/live/storefronts/${created.id}`, "PATCH", { status: "active", commission_rate: 15 })).status, 200);
+    assert.equal((await (await app.request("/api/live/stores")).json() as any).checkout_ready, true);
     assert.equal((await place({ ...orderBody, agreed: false })).status, 400);
     const response = await place(orderBody);
     assert.equal(response.status, 201);

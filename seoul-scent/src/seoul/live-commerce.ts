@@ -274,7 +274,10 @@ export function registerLiveCommerce(app: App, db: DB) {
       FROM live_storefronts s JOIN live_host_applicants h ON h.id=s.applicant_id
       WHERE h.status='info_submitted' AND s.status!='paused' ORDER BY h.name COLLATE NOCASE`).all();
     const previewCount = (db.prepare("SELECT COUNT(*) AS count FROM live_preview_products").get() as { count: number }).count;
-    return c.json({ hosts, preview_count: previewCount, checkout_ready: true, payment_method: "bank_transfer" });
+    const activeCount = (db.prepare(`SELECT COUNT(*) AS count FROM live_storefronts s WHERE s.status='active'
+      AND EXISTS (SELECT 1 FROM live_storefront_products sp JOIN live_products p ON p.id=sp.product_id
+        WHERE sp.storefront_id=s.id AND p.status='available' AND p.live_price>0 AND p.stock_qty>0 AND p.shipping_fee>=0 AND p.supplier_id IS NOT NULL)`).get() as { count: number }).count;
+    return c.json({ hosts, preview_count: previewCount, checkout_ready: activeCount > 0, payment_method: "bank_transfer" });
   });
   app.get("/live/store", (c) => c.html(storeIndexPage()));
   app.get("/api/live/avatar/:ref", (c) => {
@@ -422,10 +425,11 @@ export function registerLiveCommerce(app: App, db: DB) {
   });
   app.get("/api/work/admin/live/orders", (c) => {
     if (!admin(c)) return fail(c, "접근 권한이 없습니다.", 403);
-    const rows = db.prepare(`SELECT o.*,h.name AS host_name,s.ref_code,p.brand,su.name AS supplier_name
+    const rows = db.prepare(`SELECT o.*,h.name AS host_name,s.ref_code,p.brand,su.name AS supplier_name,pay.bank_reference
       FROM live_orders o JOIN live_storefronts s ON s.id=o.storefront_id
       JOIN live_host_applicants h ON h.id=s.applicant_id JOIN live_products p ON p.id=o.product_id
-      LEFT JOIN live_suppliers su ON su.id=p.supplier_id ORDER BY o.id DESC LIMIT 1000`).all();
+      LEFT JOIN live_suppliers su ON su.id=p.supplier_id LEFT JOIN live_payments pay ON pay.order_id=o.id AND pay.provider='manual_bank'
+      ORDER BY o.id DESC LIMIT 1000`).all();
     return c.json({ orders: rows, summary: db.prepare(`SELECT COUNT(*) AS orders,
       COALESCE(SUM(CASE WHEN payment_status='paid' THEN total_amount-shipping_fee ELSE 0 END),0) AS sales,
       COALESCE(SUM(CASE WHEN payment_status='paid' AND settled_at=0 THEN (total_amount-shipping_fee)*commission_bps/10000 ELSE 0 END),0) AS unsettled_commission
@@ -509,13 +513,14 @@ export function registerLiveCommerce(app: App, db: DB) {
   });
   app.get("/api/work/admin/live/orders.xlsx", async (c) => {
     if (!admin(c)) return fail(c, "접근 권한이 없습니다.", 403);
-    const rows = db.prepare(`SELECT o.*,h.name AS host_name,s.ref_code,p.brand,su.name AS supplier_name
+    const rows = db.prepare(`SELECT o.*,h.name AS host_name,s.ref_code,p.brand,su.name AS supplier_name,pay.bank_reference
       FROM live_orders o JOIN live_storefronts s ON s.id=o.storefront_id
       JOIN live_host_applicants h ON h.id=s.applicant_id JOIN live_products p ON p.id=o.product_id
-      LEFT JOIN live_suppliers su ON su.id=p.supplier_id ORDER BY o.id DESC`).all() as any[];
+      LEFT JOIN live_suppliers su ON su.id=p.supplier_id LEFT JOIN live_payments pay ON pay.order_id=o.id AND pay.provider='manual_bank'
+      ORDER BY o.id DESC`).all() as any[];
     const workbook = new ExcelJS.Workbook(), sheet = workbook.addWorksheet("Live Orders");
-    sheet.columns = ["주문번호","주문일시","호스트","판매코드","공급사","브랜드","상품","옵션","수량","결제금액","결제상태","배송상태","수령인","연락처","이메일","우편번호","주소","상세주소","택배사","송장번호","호스트 수수료","정산일시"].map((header) => ({ header, width: 18 }));
-    for (const row of rows) sheet.addRow([row.order_code,new Date(row.created_at).toISOString(),row.host_name,row.ref_code,row.supplier_name,row.brand,row.product_name,row.option_name,row.quantity,row.total_amount,row.payment_status,row.fulfillment_status,row.recipient_name,row.recipient_phone,row.recipient_email,row.postal_code,row.address,row.address_detail,row.carrier,row.tracking_number,Math.floor((row.total_amount-row.shipping_fee)*row.commission_bps/10000),row.settled_at ? new Date(row.settled_at).toISOString() : ""]);
+    sheet.columns = ["주문번호","주문일시","호스트","판매코드","공급사","브랜드","상품","옵션","수량","결제금액","결제상태","배송상태","수령인","입금자명","은행 거래 참조","연락처","이메일","우편번호","주소","상세주소","택배사","송장번호","호스트 수수료","정산일시"].map((header) => ({ header, width: 18 }));
+    for (const row of rows) sheet.addRow([row.order_code,new Date(row.created_at).toISOString(),row.host_name,row.ref_code,row.supplier_name,row.brand,row.product_name,row.option_name,row.quantity,row.total_amount,row.payment_status,row.fulfillment_status,row.recipient_name,row.depositor_name,row.bank_reference,row.recipient_phone,row.recipient_email,row.postal_code,row.address,row.address_detail,row.carrier,row.tracking_number,Math.floor((row.total_amount-row.shipping_fee)*row.commission_bps/10000),row.settled_at ? new Date(row.settled_at).toISOString() : ""]);
     const buffer = await workbook.xlsx.writeBuffer();
     return new Response(buffer as any, { headers: { "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "Content-Disposition": "attachment; filename=seoul-scent-live-orders.xlsx" } });
   });
