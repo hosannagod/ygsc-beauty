@@ -47,12 +47,45 @@
     api(`/api/live/store/${document.body.dataset.ref}`).then((value) => { data = value; render(); }).catch(() => { root.innerHTML = `<p class="commerce-empty">Store unavailable.</p>`; });
     return;
   }
+  const kst = (value) => new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
+  const elapsed = (start, end) => { const minutes = Math.max(0, Math.floor(((end ?? Date.now()) - start) / 60000)); return `${Math.floor(minutes / 60)}h ${minutes % 60}m`; };
   if (tab === "host") {
-    api(`/api/live/host/${document.body.dataset.token}`).then((data) => {
+    const token = document.body.dataset.token;
+    const refresh = async () => {
+      const data = await api(`/api/live/host/${token}`);
       const href = `${location.origin}/live/store/${data.host.ref_code}`;
-      root.innerHTML = `<header class="commerce-public-header"><a href="/">SEOUL SCENT<small>HOST DESK</small></a></header><section class="commerce-hero"><p>PRIVATE HOST DASHBOARD</p><h1>${esc(data.host.name)}</h1><span>${labels.en.private}</span></section><div class="commerce-host-panel"><div class="commerce-host-stats"><div><small>${labels.en.orders}</small><strong>${Number(data.stats.paid_orders)}</strong></div><div><small>${labels.en.sales}</small><strong>${money(data.stats.sales)}</strong></div><div><small>${labels.en.commission} · ${data.host.commission_rate}%</small><strong>${money(data.stats.commission)}</strong></div></div><h2>${labels.en.link}</h2><div class="commerce-share"><a href="${esc(href)}">${esc(href)}</a><button id="commerce-copy">Copy link</button></div><p>${labels.en.note}</p><p>${labels.en.private}</p></div>${footer}`;
+      const active = data.sessions.find((session) => session.ended_at === null);
+      root.innerHTML = `<header class="commerce-public-header"><a href="/">SEOUL SCENT<small>HOST DESK</small></a></header><section class="commerce-hero"><p>PRIVATE HOST DASHBOARD</p><h1>${esc(data.host.name)}</h1><span>${labels.en.private}</span></section><div class="commerce-host-panel"><div class="commerce-host-stats"><div><small>${labels.en.orders}</small><strong>${Number(data.stats.paid_orders)}</strong></div><div><small>${labels.en.sales}</small><strong>${money(data.stats.sales)}</strong></div><div><small>${labels.en.commission} · ${data.host.commission_rate}%</small><strong>${money(data.stats.commission)}</strong></div></div><section class="commerce-broadcast"><div><h2>Broadcast check-in <small>· KST</small></h2><p>Tap when your stream begins and ends. This is your activity record; it does not verify the stream on TikTok or Instagram.</p></div><div class="commerce-broadcast-state">${active ? `<span class="commerce-live-pill">● LIVE · since ${esc(kst(active.started_at))}</span><button id="commerce-stop" class="commerce-stop">End broadcast</button>` : `<span>Currently offline</span><button id="commerce-start" ${data.host.status === "paused" ? "disabled" : ""}>Start broadcast</button>`}</div><p id="commerce-message" role="status"></p><h3>Recent broadcasts</h3>${data.sessions.length ? `<div class="commerce-session-list">${data.sessions.map((session) => `<div><strong>${esc(kst(session.started_at))} KST</strong><small>${session.ended_at ? `${esc(kst(session.ended_at))} KST · ${elapsed(session.started_at, session.ended_at)}` : "In progress"} · ${esc(session.platform || "Live")}</small></div>`).join("")}</div>` : `<p>No broadcast records yet.</p>`}</section><h2>${labels.en.link}</h2><div class="commerce-share"><a href="${esc(href)}">${esc(href)}</a><button id="commerce-copy">Copy link</button></div><p>${labels.en.note}</p><p>${labels.en.private}</p></div>${footer}`;
       document.getElementById("commerce-copy").onclick = () => navigator.clipboard.writeText(href).then(() => { document.getElementById("commerce-copy").textContent = "Copied"; });
-    }).catch(() => { root.innerHTML = `<p class="commerce-empty">This private link has expired or is invalid.</p>`; });
+    };
+    root.addEventListener("click", async (event) => {
+      const action = event.target.id === "commerce-start" ? "start" : event.target.id === "commerce-stop" ? "stop" : "";
+      if (!action) return;
+      event.target.disabled = true;
+      try { await api(`/api/live/host/${token}/sessions/${action}`, "POST", {}); await refresh(); }
+      catch (error) { note(error.message, true); event.target.disabled = false; }
+    });
+    refresh().catch(() => { root.innerHTML = `<p class="commerce-empty">This private link has expired or is invalid.</p>`; });
+    return;
+  }
+  if (tab === "sessions") {
+    let data, query = "";
+    const render = () => {
+      const rows = data.sessions.filter((row) => !query || `${row.host_name} ${row.host_email} ${row.platform}`.toLowerCase().includes(query.toLowerCase()));
+      const active = data.active_count.count;
+      root.innerHTML = `<div class="catalog-summary"><div><span>진행 중 방송</span><strong>${active}</strong></div><div><span>방송 기록</span><strong>${data.sessions.length}</strong></div><div><span>종료된 방송 시간</span><strong>${elapsed(0, rows.reduce((sum, row) => sum + (row.ended_at ? row.ended_at - row.started_at : 0), 0))}</strong></div></div><section class="catalog-panel"><div class="catalog-panel-head"><div><h2>호스트 방송 기록</h2><p class="commerce-hint">호스트가 전용 화면에서 누른 시작·종료 버튼을 서버 시간으로 기록합니다. 실제 플랫폼 방송 여부는 별도로 확인해야 합니다.</p></div><a class="catalog-primary" href="/api/work/admin/live/sessions.xlsx">전체 기록 엑셀</a></div><div class="catalog-filters"><input id="commerce-session-search" placeholder="호스트·이메일·플랫폼 검색" value="${esc(query)}"></div><div class="catalog-table-wrap"><table class="catalog-table"><thead><tr><th>호스트</th><th>플랫폼</th><th>시작 · KST</th><th>종료 · KST</th><th>진행 시간</th><th>상태</th></tr></thead><tbody>${rows.length ? rows.map((row) => `<tr><td><strong>${esc(row.host_name)}</strong><small>${esc(row.host_email)}</small></td><td>${esc(row.platform || "—")}</td><td>${esc(kst(row.started_at))}</td><td>${row.ended_at ? esc(kst(row.ended_at)) : "—"}</td><td>${elapsed(row.started_at, row.ended_at)}</td><td>${row.ended_at ? (row.ended_source === "admin" ? "관리자 종료" : "종료") : `<span class="commerce-live-pill">● 방송 중</span><button class="commerce-admin-stop" data-stop-session="${row.id}">종료 처리</button>`}</td></tr>`).join("") : `<tr><td colspan="6" class="catalog-empty">아직 방송 기록이 없습니다.</td></tr>`}</tbody></table></div></section>`;
+      document.getElementById("commerce-session-search").oninput = (event) => { query = event.target.value; render(); document.getElementById("commerce-session-search").focus(); };
+    };
+    root.addEventListener("click", async (event) => {
+      const button = event.target.closest("button[data-stop-session]");
+      if (!button || !confirm("호스트가 종료 버튼을 누르지 않은 방송 기록을 지금 종료 처리할까요?")) return;
+      button.disabled = true;
+      try {
+        await api(`/api/work/admin/live/sessions/${button.dataset.stopSession}/stop`, "POST", {});
+        data = await api("/api/work/admin/live/sessions"); render(); note("방송 기록을 관리자 종료로 처리했습니다.");
+      } catch (error) { note(error.message, true); button.disabled = false; }
+    });
+    api("/api/work/admin/live/sessions").then((value) => { data = value; render(); }).catch((error) => note(error.message, true));
     return;
   }
   if (tab === "storefronts") {

@@ -39,12 +39,35 @@ test("live storefronts are issued only for completed hosts and keep checkout clo
     const host = await app.request(created[0].host_url.replace("/live/host/", "/api/live/host/"));
     assert.equal(host.status, 200);
     assert.equal((await host.json() as any).host.name, "Ready Host");
+    const hostApi = created[0].host_url.replace("/live/host/", "/api/live/host/");
+    const hostAction = (action: string) => app.request(`${hostApi}/sessions/${action}`, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: "{}",
+    });
+    assert.equal((await app.request("/api/work/admin/live/sessions")).status, 403);
+    assert.equal((await hostAction("start")).status, 200);
+    assert.equal((await hostAction("start")).status, 409);
+    const activeSessions = await admin("/api/work/admin/live/sessions");
+    assert.equal((await activeSessions.json() as any).active_count.count, 1);
+    assert.equal((await hostAction("stop")).status, 200);
+    assert.equal((await hostAction("stop")).status, 409);
+    const finished = (await (await admin("/api/work/admin/live/sessions")).json() as any).sessions[0];
+    assert.ok(finished.ended_at >= finished.started_at);
+    assert.equal((await (await app.request(hostApi)).json() as any).sessions.length, 1);
+    assert.equal((await hostAction("start")).status, 200);
+    const second = (await (await admin("/api/work/admin/live/sessions")).json() as any).sessions[0];
+    assert.equal((await admin(`/api/work/admin/live/sessions/${second.id}/stop`, "POST", {})).status, 200);
+    assert.equal((await admin(`/api/work/admin/live/sessions/${second.id}/stop`, "POST", {})).status, 409);
+    const adminEnded = (await (await admin("/api/work/admin/live/sessions")).json() as any).sessions[0];
+    assert.equal(adminEnded.ended_source, "admin");
+    assert.equal((await admin("/api/work/admin/live/sessions.xlsx")).status, 200);
+    assert.equal((await app.request("/api/work/admin/live/sessions.xlsx")).status, 403);
     assert.equal((await app.request("/api/live/host/" + "a".repeat(43))).status, 404);
     assert.equal((await admin(`/api/work/admin/live/storefronts/${created[0].id}`, "PATCH", { status: "active", commission_rate: 15 })).status, 409);
     assert.equal((await admin(`/api/work/admin/live/storefronts/${created[0].id}/products`, "PUT", { product_ids: [1] })).status, 200);
     const rotated = await admin(`/api/work/admin/live/storefronts/${created[0].id}/rotate-host-link`, "POST", {});
     assert.equal(rotated.status, 200);
     assert.equal((await app.request(created[0].host_url.replace("/live/host/", "/api/live/host/"))).status, 404);
+    assert.equal((await hostAction("start")).status, 404);
     const orderCode = "ORDER-TEST-1";
     db.prepare(`INSERT INTO live_orders(order_code,storefront_id,product_id,product_name,quantity,unit_price,total_amount,commission_bps,recipient_name,recipient_phone,postal_code,address,payment_status,created_at,updated_at)
       VALUES(?,1,1,'Product',1,15000,15000,1500,'Buyer','01000000000','12345','Test Street','paid',?,?)`).run(orderCode, now, now);
