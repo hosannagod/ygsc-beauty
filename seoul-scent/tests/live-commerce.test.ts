@@ -14,8 +14,8 @@ test("live storefronts are issued only for completed hosts and keep checkout clo
     insertHost.run("ready@example.com", "Ready Host", "01012345678", "info_submitted", now, now);
     insertHost.run("new@example.com", "New Host", "01012345678", "new", now, now);
     db.prepare("INSERT INTO live_suppliers(name,created_at,updated_at) VALUES('Supplier',?,?)").run(now, now);
-    db.prepare(`INSERT INTO live_products(source_key,supplier_id,brand,category,name,name_en,retail_price,live_price,status,created_at,updated_at)
-      VALUES('manual:1',1,'Brand','화장품','제품','Product',20000,15000,'available',?,?)`).run(now, now);
+    db.prepare(`INSERT INTO live_products(source_key,supplier_id,brand,category,name,name_en,retail_price,live_price,shipping_fee,stock_qty,status,created_at,updated_at)
+      VALUES('manual:1',1,'Brand','화장품','제품','Product',20000,15000,0,3,'available',?,?)`).run(now, now);
     const app = createApp(db);
     const login = await app.request("/api/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: "admin@example.com", password }) });
     const cookie = login.headers.get("set-cookie")!.split(";")[0];
@@ -89,5 +89,63 @@ test("live storefronts are issued only for completed hosts and keep checkout clo
     assert.equal((await admin(`/api/work/admin/live/orders/${order.id}/settle`, "POST", { reference: "BANK-123" })).status, 200);
     assert.equal((await admin("/api/work/admin/live/orders.xlsx")).status, 200);
     assert.equal((await app.request("/api/work/admin/live/orders.xlsx")).status, 403);
+  } finally { db.close(); }
+});
+
+test("bank transfer order stays unpaid until an admin matches the bank transaction", async () => {
+  const db = openDb(":memory:");
+  try {
+    const now = Date.now(), password = "Test-password-123!";
+    db.prepare("INSERT INTO users(email,name,role,password_hash) VALUES('admin@example.com','Admin','admin',?)").run(hashPassword(password));
+    db.prepare("INSERT INTO live_host_applicants(email,name,phone,source,status,created_at,updated_at) VALUES('host@example.com','Host','01012345678','test','info_submitted',?,?)").run(now, now);
+    db.prepare("INSERT INTO live_suppliers(name,created_at,updated_at) VALUES('Supplier',?,?)").run(now, now);
+    db.prepare(`INSERT INTO live_products(source_key,supplier_id,brand,category,name,live_price,shipping_fee,stock_qty,status,created_at,updated_at)
+      VALUES('test:bank',1,'Brand','화장품','Test Cream',10000,2500,3,'available',?,?)`).run(now, now);
+    const app = createApp(db);
+    const login = await app.request("/api/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: "admin@example.com", password }) });
+    const cookie = login.headers.get("set-cookie")!.split(";")[0];
+    const admin = (path: string, method = "GET", body?: object) => app.request(path, { method, headers: { Cookie: cookie, ...(body ? { "Content-Type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined });
+    const created = (await (await admin("/api/work/admin/live/storefronts/setup", "POST", {})).json() as any).created[0];
+    const base = created.public_url.replace("/live/store/", "/api/live/store/");
+    const orderBody = { product_id: 1, quantity: 2, recipient_name: "Test Buyer", recipient_phone: "01012345678", postal_code: "12345", address: "Test street", depositor_name: "Test Buyer", agreed: true };
+    const place = (body: object) => app.request(`${base}/orders`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    assert.equal((await place(orderBody)).status, 409);
+    assert.equal((await admin(`/api/work/admin/live/storefronts/${created.id}/products`, "PUT", { product_ids: [1] })).status, 200);
+    assert.equal((await admin(`/api/work/admin/live/storefronts/${created.id}`, "PATCH", { status: "active", commission_rate: 15 })).status, 409);
+    assert.equal((await admin("/api/work/admin/live/checkout-settings", "PUT", {
+      support_phone: "01012345678", shipping_ko: "국내 배송은 주문 후 진행합니다.", shipping_en: "Domestic shipping after order confirmation.", shipping_zh: "订单确认后安排韩国国内配送。",
+      returns_ko: "반품과 교환은 고객센터로 문의해 주세요.", returns_en: "Contact support about returns and exchanges.", returns_zh: "退换货请联系客服咨询。",
+    })).status, 200);
+    assert.equal((await admin(`/api/work/admin/live/storefronts/${created.id}`, "PATCH", { status: "active", commission_rate: 15 })).status, 200);
+    assert.equal((await place({ ...orderBody, agreed: false })).status, 400);
+    const response = await place(orderBody);
+    assert.equal(response.status, 201);
+    const order = await response.json() as any;
+    assert.equal(order.total_amount, 22500);
+    assert.equal(order.bank.bank, "우리은행");
+    assert.equal(order.bank.account, "1005-003-148711");
+    assert.equal((await app.request(order.status_url)).status, 200);
+    const receipt = await app.request(`/api/live/orders/${order.order_code}`);
+    assert.equal((await receipt.json() as any).order.payment_status, "pending");
+    assert.equal((await place(orderBody)).status, 409); // remaining stock is one
+    const rows = await (await admin("/api/work/admin/live/orders")).json() as any;
+    assert.equal(rows.orders[0].depositor_name, "Test Buyer");
+    assert.equal(rows.orders[0].payment_status, "pending");
+    assert.equal(rows.summary.sales, 0);
+    const confirm = (body: object) => admin(`/api/work/admin/live/orders/${rows.orders[0].id}/confirm-payment`, "POST", body);
+    assert.equal((await app.request(`/api/work/admin/live/orders/${rows.orders[0].id}/confirm-payment`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" })).status, 403);
+    assert.equal((await confirm({ confirmed_amount: 19999, depositor_name: "Test Buyer", bank_reference: "BANK-1" })).status, 409);
+    assert.equal((await confirm({ confirmed_amount: 22500, depositor_name: "Other", bank_reference: "BANK-1" })).status, 409);
+    assert.equal((await confirm({ confirmed_amount: 22500, depositor_name: "Test Buyer", bank_reference: "BANK-1" })).status, 200);
+    assert.equal((await confirm({ confirmed_amount: 22500, depositor_name: "Test Buyer", bank_reference: "BANK-1" })).status, 409);
+    const paid = await (await app.request(`/api/live/orders/${order.order_code}`)).json() as any;
+    assert.equal(paid.order.payment_status, "paid");
+    assert.equal(paid.bank, null);
+    assert.equal((await (await admin("/api/work/admin/live/orders")).json() as any).summary.sales, 20000);
+    const second = await (await place({ ...orderBody, quantity: 1 })).json() as any;
+    const secondId = (db.prepare("SELECT id FROM live_orders WHERE order_code=?").get(second.order_code) as any).id;
+    assert.equal((await admin(`/api/work/admin/live/orders/${secondId}/confirm-payment`, "POST", { confirmed_amount: 12500, depositor_name: "Test Buyer", bank_reference: "BANK-1" })).status, 409);
+    assert.equal((await admin(`/api/work/admin/live/orders/${secondId}/cancel`, "POST", { reason: "Test cancellation" })).status, 200);
+    assert.equal((await (await app.request(`/api/live/orders/${second.order_code}`)).json() as any).order.payment_status, "cancelled");
   } finally { db.close(); }
 });

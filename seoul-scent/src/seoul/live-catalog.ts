@@ -113,7 +113,7 @@ export function registerLiveCatalog(app: App, db: DB) {
     const options = trim(b?.options_text,2000).split(/\r?\n/).map((option) => option.trim()).filter(Boolean);
     if (options.length > 20 || options.some((option) => option.length > 100) || new Set(options).size !== options.length)
       throw new Error("옵션은 중복 없이 20개 이하로 입력해 주세요.");
-    return { name,status,supplierId,brand:trim(b?.brand,120),category:trim(b?.category,80),nameEn:trim(b?.name_en,250),nameZh:trim(b?.name_zh,250),descriptionEn:trim(b?.description_en,2000),descriptionZh:trim(b?.description_zh,2000),optionsJson:JSON.stringify(options),barcode:trim(b?.barcode,60),volume:trim(b?.volume,80),retail:money(b?.retail_price),livePrice:money(b?.live_price),lowest:money(b?.lowest_price),supply:money(b?.supply_price),stockQty:stock(b?.stock_qty),productUrl:url(b?.product_url),sourceKey:trim(b?.source_key,300),sourceLabel:trim(b?.source_label,180) };
+    return { name,status,supplierId,brand:trim(b?.brand,120),category:trim(b?.category,80),nameEn:trim(b?.name_en,250),nameZh:trim(b?.name_zh,250),descriptionEn:trim(b?.description_en,2000),descriptionZh:trim(b?.description_zh,2000),optionsJson:JSON.stringify(options),barcode:trim(b?.barcode,60),volume:trim(b?.volume,80),retail:money(b?.retail_price),livePrice:money(b?.live_price),shippingFee:money(b?.shipping_fee),lowest:money(b?.lowest_price),supply:money(b?.supply_price),stockQty:stock(b?.stock_qty),productUrl:url(b?.product_url),sourceKey:trim(b?.source_key,300),sourceLabel:trim(b?.source_label,180) };
   };
   app.post("/api/work/admin/live/products", async (c) => {
     if (!admin(c)) return fail(c,"접근 권한이 없습니다.",403);
@@ -121,8 +121,8 @@ export function registerLiveCatalog(app: App, db: DB) {
     try {p=productInput(b);} catch(e) {return fail(c,(e as Error).message);}
     const now=Date.now();
     try {
-      const result=db.prepare(`INSERT INTO live_products(source_key,source_label,supplier_id,brand,category,name,name_en,name_zh,description_en,description_zh,options_json,barcode,volume,retail_price,live_price,lowest_price,supply_price,stock_qty,product_url,status,created_at,updated_at)
-        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(p.sourceKey || `manual:${randomUUID()}`,p.sourceLabel || "수동 등록",p.supplierId,p.brand,p.category,p.name,p.nameEn,p.nameZh,p.descriptionEn,p.descriptionZh,p.optionsJson,p.barcode,p.volume,p.retail,p.livePrice,p.lowest,p.supply,p.stockQty,p.productUrl,p.status,now,now);
+      const result=db.prepare(`INSERT INTO live_products(source_key,source_label,supplier_id,brand,category,name,name_en,name_zh,description_en,description_zh,options_json,barcode,volume,retail_price,live_price,shipping_fee,lowest_price,supply_price,stock_qty,product_url,status,created_at,updated_at)
+        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(p.sourceKey || `manual:${randomUUID()}`,p.sourceLabel || "수동 등록",p.supplierId,p.brand,p.category,p.name,p.nameEn,p.nameZh,p.descriptionEn,p.descriptionZh,p.optionsJson,p.barcode,p.volume,p.retail,p.livePrice,p.shippingFee,p.lowest,p.supply,p.stockQty,p.productUrl,p.status,now,now);
       return c.json({success:true,id:result.lastInsertRowid});
     } catch {return fail(c,"이미 등록된 원본 제품이거나 저장할 수 없습니다.",409);}
   });
@@ -131,8 +131,8 @@ export function registerLiveCatalog(app: App, db: DB) {
     const id=positiveId(c.req.param("id")), b=await json(c); let p: ReturnType<typeof productInput>;
     try {p=productInput(b);} catch(e) {return fail(c,(e as Error).message);}
     if (!id) return fail(c,"제품을 확인해 주세요.");
-    const result=db.prepare(`UPDATE live_products SET supplier_id=?,brand=?,category=?,name=?,name_en=?,name_zh=?,description_en=?,description_zh=?,options_json=?,barcode=?,volume=?,retail_price=?,live_price=?,lowest_price=?,supply_price=?,stock_qty=?,product_url=?,status=?,updated_at=? WHERE id=?`)
-      .run(p.supplierId,p.brand,p.category,p.name,p.nameEn,p.nameZh,p.descriptionEn,p.descriptionZh,p.optionsJson,p.barcode,p.volume,p.retail,p.livePrice,p.lowest,p.supply,p.stockQty,p.productUrl,p.status,Date.now(),id);
+    const result=db.prepare(`UPDATE live_products SET supplier_id=?,brand=?,category=?,name=?,name_en=?,name_zh=?,description_en=?,description_zh=?,options_json=?,barcode=?,volume=?,retail_price=?,live_price=?,shipping_fee=?,lowest_price=?,supply_price=?,stock_qty=?,product_url=?,status=?,updated_at=? WHERE id=?`)
+      .run(p.supplierId,p.brand,p.category,p.name,p.nameEn,p.nameZh,p.descriptionEn,p.descriptionZh,p.optionsJson,p.barcode,p.volume,p.retail,p.livePrice,p.shippingFee,p.lowest,p.supply,p.stockQty,p.productUrl,p.status,Date.now(),id);
     return result.changes ? c.json({success:true}) : fail(c,"제품을 찾을 수 없습니다.",404);
   });
   app.post("/api/work/admin/live/products/bulk", async (c) => {
