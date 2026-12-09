@@ -1,0 +1,54 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { openDb, hashPassword } from "../src/seoul/db.js";
+import { createApp } from "../src/seoul/app.js";
+
+test("live storefronts are issued only for completed hosts and keep checkout closed until PG setup", async () => {
+  const db = openDb(":memory:");
+  try {
+    const password = "Test-password-123!", now = Date.now();
+    db.prepare("INSERT INTO users(email,name,role,password_hash) VALUES('admin@example.com','Admin','admin',?)").run(hashPassword(password));
+    db.prepare("INSERT INTO users(email,name,role,password_hash) VALUES('creator@example.com','Creator','influencer',?)").run(hashPassword(password));
+    const insertHost = db.prepare(`INSERT INTO live_host_applicants(email,name,phone,source,status,created_at,updated_at)
+      VALUES(?,?,?,'test',?,?,?)`);
+    insertHost.run("ready@example.com", "Ready Host", "01012345678", "info_submitted", now, now);
+    insertHost.run("new@example.com", "New Host", "01012345678", "new", now, now);
+    db.prepare("INSERT INTO live_suppliers(name,created_at,updated_at) VALUES('Supplier',?,?)").run(now, now);
+    db.prepare(`INSERT INTO live_products(source_key,supplier_id,brand,name,name_en,retail_price,live_price,status,created_at,updated_at)
+      VALUES('manual:1',1,'Brand','제품','Product',20000,15000,'available',?,?)`).run(now, now);
+    const app = createApp(db);
+    const login = await app.request("/api/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: "admin@example.com", password }) });
+    const cookie = login.headers.get("set-cookie")!.split(";")[0];
+    const admin = (path: string, method = "GET", body?: object) => app.request(path, { method, headers: { Cookie: cookie, ...(body ? { "Content-Type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined });
+    assert.equal((await app.request("/api/work/admin/live/storefronts")).status, 403);
+    const setup = await admin("/api/work/admin/live/storefronts/setup", "POST", {});
+    assert.equal(setup.status, 200);
+    const created = (await setup.json() as any).created;
+    assert.equal(created.length, 1);
+    assert.match(created[0].public_url, /^\/live\/store\/[A-Za-z0-9_-]{16}$/);
+    assert.match(created[0].host_url, /^\/live\/host\/[A-Za-z0-9_-]{43}$/);
+    assert.equal((await admin("/api/work/admin/live/storefronts/setup", "POST", {})).status, 200);
+    assert.equal((db.prepare("SELECT COUNT(*) AS count FROM live_storefronts").get() as any).count, 1);
+    const shop = await app.request(created[0].public_url.replace("/live/store/", "/api/live/store/"));
+    assert.equal(shop.status, 200);
+    assert.equal((await shop.json() as any).checkout_ready, false);
+    const host = await app.request(created[0].host_url.replace("/live/host/", "/api/live/host/"));
+    assert.equal(host.status, 200);
+    assert.equal((await host.json() as any).host.name, "Ready Host");
+    assert.equal((await app.request("/api/live/host/" + "a".repeat(43))).status, 404);
+    assert.equal((await admin(`/api/work/admin/live/storefronts/${created[0].id}`, "PATCH", { status: "active", commission_rate: 15 })).status, 409);
+    assert.equal((await admin(`/api/work/admin/live/storefronts/${created[0].id}/products`, "PUT", { product_ids: [1] })).status, 200);
+    const rotated = await admin(`/api/work/admin/live/storefronts/${created[0].id}/rotate-host-link`, "POST", {});
+    assert.equal(rotated.status, 200);
+    assert.equal((await app.request(created[0].host_url.replace("/live/host/", "/api/live/host/"))).status, 404);
+    const orderCode = "ORDER-TEST-1";
+    db.prepare(`INSERT INTO live_orders(order_code,storefront_id,product_id,product_name,quantity,unit_price,total_amount,commission_bps,recipient_name,recipient_phone,postal_code,address,payment_status,created_at,updated_at)
+      VALUES(?,1,1,'Product',1,15000,15000,1500,'Buyer','01000000000','12345','Test Street','paid',?,?)`).run(orderCode, now, now);
+    const order = db.prepare("SELECT id FROM live_orders WHERE order_code=?").get(orderCode) as any;
+    assert.equal((await admin(`/api/work/admin/live/orders/${order.id}/settle`, "POST", { reference: "BANK-123" })).status, 409);
+    assert.equal((await admin(`/api/work/admin/live/orders/${order.id}/shipping`, "PATCH", { status: "shipped", carrier: "Test Courier", tracking_number: "TRK123" })).status, 200);
+    assert.equal((await admin(`/api/work/admin/live/orders/${order.id}/settle`, "POST", { reference: "BANK-123" })).status, 200);
+    assert.equal((await admin("/api/work/admin/live/orders.xlsx")).status, 200);
+    assert.equal((await app.request("/api/work/admin/live/orders.xlsx")).status, 403);
+  } finally { db.close(); }
+});

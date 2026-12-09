@@ -1,0 +1,94 @@
+(() => {
+  const root = document.getElementById("commerce-root");
+  if (!root) return;
+  const tab = document.body.dataset.commerceTab;
+  const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
+  const money = (value) => `₩${Math.floor(Number(value || 0)).toLocaleString("ko-KR")}`;
+  const api = async (path, method = "GET", body) => {
+    const response = await fetch(path, { method, credentials: "same-origin", headers: body ? { "Content-Type": "application/json" } : undefined, body: body ? JSON.stringify(body) : undefined });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || "Unable to load data.");
+    return data;
+  };
+  const note = (value, error = false) => {
+    const node = document.getElementById("commerce-message");
+    if (node) { node.textContent = value; node.classList.toggle("error", error); }
+  };
+  const copy = async (value) => { await navigator.clipboard.writeText(value); note("링크를 복사했습니다."); };
+  const labels = {
+    en: { shop: "Live Shop", host: "Hosted by", preview: "Preview store · checkout is not open yet", products: "Products", empty: "Products are being prepared.", price: "Live price", stock: "Stock", option: "Option", choose: "Choose an option", quantity: "Quantity", checkout: "Checkout opens after payment approval", details: "Product details", policies: "Shipping, exchange and refund policies will appear before checkout opens.", home: "Seoul Scent", sales: "Paid sales", orders: "Paid orders", commission: "Estimated host share", link: "Your share link", private: "Private host dashboard · keep this URL to yourself", note: "Cancelled and refunded orders are excluded. Final settlement follows the signed agreement." },
+    ko: { shop: "라이브 스토어", host: "호스트", preview: "미리보기 · 결제는 아직 열리지 않았습니다", products: "판매 예정 제품", empty: "제품을 준비하고 있습니다.", price: "라이브 판매가", stock: "재고", option: "옵션", choose: "옵션 선택", quantity: "수량", checkout: "PG 승인 후 결제가 열립니다", details: "상품 상세", policies: "배송·교환·환불 정책은 결제 오픈 전에 표시됩니다.", home: "서울센트", sales: "결제 완료 매출", orders: "결제 완료 주문", commission: "예상 호스트 수익", link: "내 공유 링크", private: "호스트 전용 비공개 화면 · 이 주소를 공유하지 마세요", note: "취소·환불 주문은 제외됩니다. 실제 정산은 계약 조건에 따릅니다." },
+    zh: { shop: "直播商店", host: "主播", preview: "预览商店 · 暂未开放支付", products: "商品", empty: "商品准备中。", price: "直播价格", stock: "库存", option: "选项", choose: "选择选项", quantity: "数量", checkout: "支付审核后开放结算", details: "商品详情", policies: "配送、换货和退款政策将在结算开放前显示。", home: "Seoul Scent", sales: "已付款销售额", orders: "已付款订单", commission: "预计主播分成", link: "分享链接", private: "主播专属私密页面 · 请勿分享此地址", note: "取消和退款订单不计入。最终结算以签署协议为准。" },
+  };
+  const footer = `<footer class="commerce-legal"><strong>위세임(WESAME) · SEOUL SCENT</strong><span>대표 김은총 · 사업자등록번호 292-24-00401 · 통신판매업 신고번호 2021-서울강서-1381</span><span>경기도 화성시 병점구 효행로 1068, 6층 J213호(병점동, 리더스프라자)</span><span>고객센터: <a href="mailto:hosannagod@gmail.com">hosannagod@gmail.com</a></span></footer>`;
+  if (tab === "shop") {
+    let language = "en", data;
+    const render = () => {
+      const t = labels[language];
+      const products = data.products || [];
+      root.innerHTML = `<header class="commerce-public-header"><a href="/">SEOUL SCENT<small>${esc(t.shop)}</small></a><select id="commerce-language" aria-label="Language"><option value="en" ${language === "en" ? "selected" : ""}>English</option><option value="ko" ${language === "ko" ? "selected" : ""}>한국어</option><option value="zh" ${language === "zh" ? "selected" : ""}>中文</option></select></header><section class="commerce-hero"><p>SEOUL SCENT · CREATOR COMMERCE</p><h1>${esc(t.shop)}</h1><span>${esc(t.host)} ${esc(data.storefront.host_name)} · ${esc(data.storefront.platform)}</span></section><div class="commerce-banner">${esc(t.preview)}</div><section class="commerce-products"><h2>${esc(t.products)}</h2>${products.length ? `<div class="commerce-product-grid">${products.map((p) => { const name = language === "zh" ? p.name_zh || p.name_en || p.name : language === "en" ? p.name_en || p.name : p.name; let options = []; try { options = JSON.parse(p.options_json || "[]"); } catch {} const description = language === "zh" ? p.description_zh || p.description_en : language === "en" ? p.description_en : ""; return `<article class="commerce-product"><div class="commerce-product-art">${esc(p.brand || "SEOUL SCENT")}</div><div class="commerce-product-body"><small>${esc(p.brand)}</small><h3>${esc(name)}</h3><strong>${esc(t.price)} ${money(p.live_price)}</strong>${description ? `<p class="commerce-description">${esc(description)}</p>` : ""}${p.stock_qty !== null ? `<small>${esc(t.stock)} ${Number(p.stock_qty)}</small>` : ""}${options.length ? `<label>${esc(t.option)}<select><option>${esc(t.choose)}</option>${options.map((option) => `<option>${esc(option)}</option>`).join("")}</select></label>` : ""}<label>${esc(t.quantity)}<input type="number" value="1" min="1" max="20" disabled></label><button disabled>${esc(t.checkout)}</button></div></article>`; }).join("")}</div>` : `<p class="commerce-empty">${esc(t.empty)}</p>`}<p class="commerce-policy">${esc(t.policies)}</p></section>${footer}`;
+      document.getElementById("commerce-language").onchange = (event) => { language = event.target.value; render(); };
+    };
+    api(`/api/live/store/${document.body.dataset.ref}`).then((value) => { data = value; render(); }).catch(() => { root.innerHTML = `<p class="commerce-empty">Store unavailable.</p>`; });
+    return;
+  }
+  if (tab === "host") {
+    api(`/api/live/host/${document.body.dataset.token}`).then((data) => {
+      const href = `${location.origin}/live/store/${data.host.ref_code}`;
+      root.innerHTML = `<header class="commerce-public-header"><a href="/">SEOUL SCENT<small>HOST DESK</small></a></header><section class="commerce-hero"><p>PRIVATE HOST DASHBOARD</p><h1>${esc(data.host.name)}</h1><span>${labels.en.private}</span></section><div class="commerce-host-panel"><div class="commerce-host-stats"><div><small>${labels.en.orders}</small><strong>${Number(data.stats.paid_orders)}</strong></div><div><small>${labels.en.sales}</small><strong>${money(data.stats.sales)}</strong></div><div><small>${labels.en.commission} · ${data.host.commission_rate}%</small><strong>${money(data.stats.commission)}</strong></div></div><h2>${labels.en.link}</h2><div class="commerce-share"><a href="${esc(href)}">${esc(href)}</a><button id="commerce-copy">Copy link</button></div><p>${labels.en.note}</p><p>${labels.en.private}</p></div>${footer}`;
+      document.getElementById("commerce-copy").onclick = () => navigator.clipboard.writeText(href).then(() => { document.getElementById("commerce-copy").textContent = "Copied"; });
+    }).catch(() => { root.innerHTML = `<p class="commerce-empty">This private link has expired or is invalid.</p>`; });
+    return;
+  }
+  if (tab === "storefronts") {
+    let data, selectedId = 0, selectedProducts = new Set(), search = "", generated = [];
+    const refresh = async () => { data = await api("/api/work/admin/live/storefronts"); render(); };
+    const render = () => {
+      const current = data.storefronts.find((row) => row.id === selectedId);
+      const ready = data.products.filter((p) => p.live_price > 0 && p.supplier_id);
+      root.innerHTML = `<div class="catalog-summary"><div><span>정보 입력 완료 호스트</span><strong>${data.hosts.length}</strong></div><div><span>발급된 판매 채널</span><strong>${data.storefronts.length}</strong></div><div><span>판매가 확정 제품</span><strong>${ready.length}</strong></div><div><span>실결제 상태</span><strong>준비 중</strong></div></div><section class="catalog-panel"><div class="catalog-panel-head"><div><h2>호스트별 판매 링크</h2><p class="commerce-hint">공유용 판매 링크와 비공개 호스트 화면 링크를 각각 발급합니다. 결제 연동 전에는 주문을 받지 않습니다.</p></div><button class="catalog-primary" id="commerce-setup" ${data.hosts.every((host) => data.storefronts.some((store) => store.applicant_id === host.id)) ? "disabled" : ""}>정보 입력 완료 호스트 링크 발급</button></div><div class="commerce-host-list">${data.storefronts.length ? data.storefronts.map((row) => { const href = `${location.origin}/live/store/${row.ref_code}`; return `<article class="commerce-host-row ${row.id === selectedId ? "selected" : ""}"><div><strong>${esc(row.host_name)}</strong><small>${esc(row.platform)} · ${esc(row.host_email)}</small><a href="${esc(href)}" target="_blank" rel="noopener">${esc(href)}</a><small>상품 ${row.product_count}개 · 결제 완료 ${row.paid_orders}건 · 매출 ${money(row.paid_sales)}</small></div><div class="commerce-host-actions"><button data-copy="${esc(href)}">판매 링크 복사</button><button data-rotate="${row.id}">호스트 전용 링크 재발급</button><button data-select="${row.id}">상품·수익쉐어 관리</button></div></article>`; }).join("") : `<p class="commerce-empty">아직 발급된 링크가 없습니다.</p>`}</div></section>${current ? `<section class="catalog-panel commerce-editor"><div class="catalog-panel-head"><h2>${esc(current.host_name)} · 판매 설정</h2></div><div class="commerce-editor-fields"><label>수익 쉐어 (%)<input id="commerce-rate" type="number" min="15" max="30" step="1" value="${current.commission_bps / 100}"></label><label>상태<select id="commerce-status"><option value="draft" ${current.status === "draft" ? "selected" : ""}>초안</option><option value="paused" ${current.status === "paused" ? "selected" : ""}>중지</option><option value="active" disabled>운영 · PG 연결 후 가능</option></select></label><button id="commerce-save-settings" class="catalog-primary">설정 저장</button></div><div class="catalog-filters"><input id="commerce-search" placeholder="브랜드·상품 검색" value="${esc(search)}"></div><div class="commerce-product-list">${data.products.filter((p) => `${p.brand} ${p.name} ${p.name_en}`.toLowerCase().includes(search.toLowerCase())).map((p) => `<label class="commerce-product-row"><input type="checkbox" data-product="${p.id}" ${selectedProducts.has(p.id) ? "checked" : ""} ${!(p.live_price > 0 && p.supplier_id) ? "disabled" : ""}><span><strong>${esc(p.name_en || p.name)}</strong><small>${esc(p.brand)} · ${p.live_price > 0 ? money(p.live_price) : "판매가 미입력"} ${p.supplier_id ? "" : "· 공급사 미지정"}</small></span></label>`).join("")}</div><div class="commerce-editor-foot"><span>선택 ${selectedProducts.size}개 · 초기 권장 20개</span><button id="commerce-save-products" class="catalog-primary">판매 상품 저장</button></div></section>` : ""}${generated.length ? `<section class="catalog-panel commerce-generated"><div class="catalog-panel-head"><h2>새로 발급한 호스트 비공개 링크</h2></div><p>이 화면을 떠나면 비공개 링크를 다시 볼 수 없습니다. 분실 시 호스트별로 재발급하세요.</p>${generated.map((row) => `<div><strong>${esc(row.host_name)}</strong><code>${esc(row.host_url)}</code><button data-copy="${esc(row.host_url)}">복사</button></div>`).join("")}</section>` : ""}`;
+      document.getElementById("commerce-search")?.addEventListener("input", (event) => { search = event.target.value; render(); document.getElementById("commerce-search").focus(); });
+    };
+    root.addEventListener("change", (event) => { if (event.target.dataset.product) { const productId = Number(event.target.dataset.product); event.target.checked ? selectedProducts.add(productId) : selectedProducts.delete(productId); } });
+    root.addEventListener("click", async (event) => {
+      const button = event.target.closest("button"); if (!button) return;
+      try {
+        if (button.dataset.copy) return await copy(button.dataset.copy);
+        if (button.dataset.select) { selectedId = Number(button.dataset.select); selectedProducts = new Set(data.assignments.filter((row) => row.storefront_id === selectedId).map((row) => row.product_id)); return render(); }
+        if (button.id === "commerce-setup") { const result = await api("/api/work/admin/live/storefronts/setup", "POST", {}); generated = result.created.map((row) => ({ ...row, host_url: location.origin + row.host_url })); await refresh(); return note(`${result.count}명에게 판매·호스트 링크를 발급했습니다.`); }
+        if (button.dataset.rotate) { if (!confirm("기존 호스트 비공개 링크가 즉시 무효가 됩니다. 재발급할까요?")) return; const result = await api(`/api/work/admin/live/storefronts/${button.dataset.rotate}/rotate-host-link`, "POST", {}); generated = [{ host_name: data.storefronts.find((row) => row.id === Number(button.dataset.rotate)).host_name, host_url: location.origin + result.host_url }]; render(); return note("비공개 링크를 재발급했습니다."); }
+        if (button.id === "commerce-save-settings") { await api(`/api/work/admin/live/storefronts/${selectedId}`, "PATCH", { commission_rate: Number(document.getElementById("commerce-rate").value), status: document.getElementById("commerce-status").value }); await refresh(); return note("설정을 저장했습니다."); }
+        if (button.id === "commerce-save-products") { await api(`/api/work/admin/live/storefronts/${selectedId}/products`, "PUT", { product_ids: [...selectedProducts] }); await refresh(); return note("판매 상품을 저장했습니다."); }
+      } catch (error) { note(error.message, true); }
+    });
+    refresh().catch((error) => note(error.message, true));
+    return;
+  }
+  if (tab === "orders") {
+    let data, query = "", status = "";
+    const render = () => {
+      const rows = data.orders.filter((row) => (!status || row.payment_status === status) && (!query || `${row.order_code} ${row.host_name} ${row.product_name} ${row.recipient_name}`.toLowerCase().includes(query.toLowerCase())));
+      root.innerHTML = `<div class="catalog-summary"><div><span>전체 주문</span><strong>${data.summary.orders}</strong></div><div><span>결제 완료 매출</span><strong>${money(data.summary.sales)}</strong></div><div><span>미정산 수익 쉐어</span><strong>${money(data.summary.unsettled_commission)}</strong></div><div><span>주문 원본</span><strong>통합</strong></div></div><section class="catalog-panel"><div class="catalog-panel-head"><div><h2>전체 주문·발주</h2><p class="commerce-hint">주문에는 호스트 코드와 공급사가 함께 기록됩니다. 결제 완료 후 출고·정산을 관리할 수 있습니다.</p></div><a class="catalog-primary" href="/api/work/admin/live/orders.xlsx">발주용 엑셀 다운로드</a></div><div class="catalog-filters"><input id="commerce-order-search" placeholder="주문번호·호스트·제품·수령인 검색" value="${esc(query)}"><select id="commerce-order-status"><option value="">전체 결제 상태</option>${["pending","virtual_account_waiting","paid","cancelled","refunded"].map((value) => `<option value="${value}" ${value === status ? "selected" : ""}>${value}</option>`).join("")}</select></div><div class="catalog-table-wrap"><table class="catalog-table"><thead><tr><th>주문번호</th><th>호스트·채널</th><th>공급사·제품</th><th>결제금액</th><th>결제·배송</th><th>수익 쉐어</th><th>출고·정산</th></tr></thead><tbody>${rows.length ? rows.map((row) => `<tr><td><strong>${esc(row.order_code)}</strong><small>${new Date(row.created_at).toLocaleString("ko-KR")}</small></td><td>${esc(row.host_name)}<small>${esc(row.ref_code)}</small></td><td>${esc(row.supplier_name || "—")}<small>${esc(row.product_name)} · ${row.quantity}개</small></td><td>${money(row.total_amount)}</td><td>${esc(row.payment_status)}<small>${esc(row.fulfillment_status)}</small></td><td>${money((row.total_amount - row.shipping_fee) * row.commission_bps / 10000)}<small>${row.settled_at ? "정산 기록 완료" : "미정산"}</small></td><td>${row.payment_status === "paid" ? `<details class="commerce-order-action" data-order="${row.id}"><summary>관리</summary><select class="ship-status">${["new","preparing","shipped","delivered"].map((value) => `<option value="${value}" ${row.fulfillment_status === value ? "selected" : ""}>${value}</option>`).join("")}</select><input class="ship-carrier" placeholder="택배사" value="${esc(row.carrier)}"><input class="ship-tracking" placeholder="송장번호" value="${esc(row.tracking_number)}"><button data-ship="${row.id}">배송 저장</button>${!row.settled_at && ["shipped","delivered"].includes(row.fulfillment_status) ? `<button data-settle="${row.id}">정산 기록</button>` : ""}</details>` : "—"}</td></tr>`).join("") : `<tr><td colspan="7" class="catalog-empty">현재 주문이 없습니다. 결제 연동 후 이곳에 모든 호스트의 주문이 모입니다.</td></tr>`}</tbody></table></div></section>`;
+      document.getElementById("commerce-order-search").oninput = (event) => { query = event.target.value; render(); document.getElementById("commerce-order-search").focus(); };
+      document.getElementById("commerce-order-status").onchange = (event) => { status = event.target.value; render(); };
+    };
+    root.addEventListener("click", async (event) => {
+      const button = event.target.closest("button[data-ship],button[data-settle]");
+      if (!button) return;
+      try {
+        if (button.dataset.ship) {
+          const panel = button.closest("[data-order]");
+          await api(`/api/work/admin/live/orders/${button.dataset.ship}/shipping`, "PATCH", { status: panel.querySelector(".ship-status").value, carrier: panel.querySelector(".ship-carrier").value, tracking_number: panel.querySelector(".ship-tracking").value });
+          note("배송 정보를 저장했습니다.");
+        } else {
+          const reference = prompt("실제 수익 쉐어 이체 내역의 참조번호를 입력해 주세요.");
+          if (!reference) return;
+          await api(`/api/work/admin/live/orders/${button.dataset.settle}/settle`, "POST", { reference });
+          note("정산 이력을 기록했습니다.");
+        }
+        data = await api("/api/work/admin/live/orders"); render();
+      } catch (error) { note(error.message, true); }
+    });
+    api("/api/work/admin/live/orders").then((value) => { data = value; render(); }).catch((error) => note(error.message, true));
+  }
+})();
