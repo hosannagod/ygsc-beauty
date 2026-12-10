@@ -47,7 +47,25 @@
   if (tab === "shop") {
     let language = "en", data, selected = false;
     const cart = new Map();
-    const cartWords = { en: { title: "Cart", add: "Add to cart", empty: "Your cart is empty.", remove: "Remove", checkout: "Checkout" }, ko: { title: "장바구니", add: "장바구니 담기", empty: "장바구니가 비었습니다.", remove: "삭제", checkout: "주문하기" }, zh: { title: "购物车", add: "加入购物车", empty: "购物车为空。", remove: "移除", checkout: "去结算" } };
+    const cartKey = `seoul-live-cart:${document.body.dataset.ref}`;
+    const saveCart = () => { try { sessionStorage.setItem(cartKey, JSON.stringify([...cart.values()].map(({ product, option_name, quantity }) => ({ product_id: product.id, option_name, quantity })))); } catch {} };
+    const restoreCart = () => {
+      try {
+        const saved = JSON.parse(sessionStorage.getItem(cartKey) || "[]");
+        if (!Array.isArray(saved)) return;
+        for (const item of saved) {
+          const product = data.products.find((p) => p.id === item.product_id);
+          if (!product || !Number.isInteger(item.quantity) || item.quantity < 1 || item.quantity > 20) continue;
+          let options = []; try { options = JSON.parse(product.options_json || "[]"); } catch {}
+          const option = typeof item.option_name === "string" ? item.option_name : "";
+          if (options.length ? !options.includes(option) : !!option) continue;
+          const key = `${product.id}:${option}`;
+          cart.set(key, { key, product, option_name: option, quantity: item.quantity });
+        }
+      } catch {}
+      saveCart();
+    };
+    const cartWords = { en: { title: "Cart", add: "Add to cart", empty: "Your cart is empty.", remove: "Remove", checkout: "Continue to checkout", continueShopping: "Continue shopping" }, ko: { title: "장바구니", add: "장바구니 담기", empty: "장바구니가 비었습니다.", remove: "삭제", checkout: "결제하러 가기", continueShopping: "제품 더 둘러보기" }, zh: { title: "购物车", add: "加入购物车", empty: "购物车为空。", remove: "移除", checkout: "去结算", continueShopping: "继续选购" } };
     const cartItems = () => [...cart.values()];
     const shippingFor = (items) => { const fees = new Map(); for (const item of items) fees.set(item.product.supplier_id, Math.max(fees.get(item.product.supplier_id) || 0, item.product.shipping_fee)); return [...fees.values()].reduce((sum, fee) => sum + fee, 0); };
     const render = () => {
@@ -70,7 +88,7 @@
       const shipping = shippingFor(items);
       const total = items.reduce((sum, item) => sum + item.product.live_price * item.quantity, shipping);
       const cw = cartWords[language];
-      const cartPanel = data.checkout_ready ? `<section id="commerce-cart" class="commerce-checkout"><h2>${esc(cw.title)} · ${items.reduce((sum, item) => sum + item.quantity, 0)}</h2>${items.length ? items.map((item) => `<div class="commerce-cart-line"><span><strong>${esc(nameFor(item.product))}</strong>${item.option_name ? `<small>${esc(item.option_name)}</small>` : ""}</span><span>${item.quantity} × ${money(item.product.live_price)}</span><button type="button" data-cart-remove="${esc(item.key)}">${esc(cw.remove)}</button></div>`).join("") : `<p>${esc(cw.empty)}</p>`}${items.length ? `<p>${esc(w.fee.split(" ")[0])} ${money(shipping)}</p><strong>${esc(w.title)} · ${money(total)}</strong><button type="button" class="commerce-checkout-next" data-cart-checkout="1">${esc(cw.checkout)} →</button>` : ""}</section>` : "";
+      const cartPanel = data.checkout_ready ? `<section id="commerce-cart" class="commerce-checkout"><h2>${esc(cw.title)} · ${items.reduce((sum, item) => sum + item.quantity, 0)}</h2>${items.length ? items.map((item) => `<div class="commerce-cart-line"><span><strong>${esc(nameFor(item.product))}</strong>${item.option_name ? `<small>${esc(item.option_name)}</small>` : ""}</span><span>${item.quantity} × ${money(item.product.live_price)}</span><button type="button" data-cart-remove="${esc(item.key)}">${esc(cw.remove)}</button></div>`).join("") : `<p>${esc(cw.empty)}</p>`}${items.length ? `<p>${esc(w.fee.split(" ")[0])} ${money(shipping)}</p><strong>${esc(w.title)} · ${money(total)}</strong><div class="commerce-cart-actions"><button type="button" class="commerce-continue-shopping" data-cart-continue="1">← ${esc(cw.continueShopping)}</button><button type="button" class="commerce-checkout-next" data-cart-checkout="1">${esc(cw.checkout)} →</button></div>` : ""}</section>` : "";
       const form = selected && items.length && data.checkout_ready ? `<section id="commerce-checkout" class="commerce-checkout"><h2>${esc(w.title)}</h2><p>${items.map((item) => `${esc(nameFor(item.product))} × ${item.quantity}`).join(" · ")}</p><p><strong>${money(total)}</strong> · ${esc(w.fee.split(" ")[0])} ${money(shipping)}</p><p>${esc(w.help)}</p><div class="commerce-policy-detail"><h3>${language === "ko" ? "배송 안내" : language === "zh" ? "配送说明" : "Shipping"}</h3><p>${esc(policies[`shipping_${language}`])}</p><h3>${language === "ko" ? "교환·반품 안내" : language === "zh" ? "退换货说明" : "Returns & exchanges"}</h3><p>${esc(policies[`returns_${language}`])}</p><p>${esc(policies.support_phone)}</p></div><form id="commerce-order-form"><label>${esc(w.name)}<input name="recipient_name" required maxlength="100" autocomplete="name"></label><label>${esc(w.phone)}<input name="recipient_phone" required inputmode="tel" autocomplete="tel"></label><label>${esc(w.email)}<input name="recipient_email" type="email" autocomplete="email"></label><label>${esc(w.postal)}<input name="postal_code" required inputmode="numeric" autocomplete="postal-code"></label><label class="wide">${esc(w.address)}<input name="address" required maxlength="300" autocomplete="street-address"></label><label class="wide">${esc(w.detail)}<input name="address_detail" maxlength="150"></label><label>${esc(w.depositor)}<input name="depositor_name" required maxlength="100"></label><label class="wide commerce-agree"><input name="agreed" type="checkbox" required> ${esc(w.agree)}</label><button type="submit">${esc(w.submit)}</button><p id="commerce-order-error" role="alert"></p></form></section>` : "";
       root.innerHTML = `<header class="commerce-public-header"><a href="/live/store">SEOUL SCENT<small>${esc(t.shop)}</small></a><select id="commerce-language" aria-label="Language"><option value="en" ${language === "en" ? "selected" : ""}>English</option><option value="ko" ${language === "ko" ? "selected" : ""}>한국어</option><option value="zh" ${language === "zh" ? "selected" : ""}>中文</option></select></header><section class="commerce-hero"><p>SEOUL SCENT · CREATOR COMMERCE</p><h1>${esc(t.shop)}</h1><div class="commerce-host-hero">${data.storefront.has_avatar ? `<img src="/api/live/avatar/${esc(data.storefront.ref_code)}" alt="">` : `<span>${esc(data.storefront.host_name.slice(0, 1).toUpperCase())}</span>`}<span>${esc(t.host)} ${esc(data.storefront.host_name)} · ${esc(data.storefront.platform)}</span></div></section><div class="commerce-banner">${esc(data.checkout_ready ? w.buy + " · " + w.help : t.preview)}</div><section class="commerce-products"><h2>${esc(previewOnly && products.length ? t.sampleCatalog : t.products)} · ${products.length}</h2>${previewOnly && products.length ? `<p class="commerce-preview-notice">${esc(t.sampleNotice)}</p>` : ""}${products.length ? `<div class="commerce-product-grid">${cards}</div>` : `<p class="commerce-empty">${esc(t.empty)}</p>`}${cartPanel}${form}<p class="commerce-policy">${esc(data.checkout_ready ? w.help : t.policies)}</p></section>${footer}`;
       document.getElementById("commerce-language").onchange = (event) => { language = event.target.value; render(); };
@@ -84,21 +102,22 @@
         const key = `${product.id}:${option}`;
         const previous = cart.get(key);
         cart.set(key, { key, product, option_name: option, quantity: Math.min(20, (previous?.quantity || 0) + quantity) });
-        selected = false; render();
+        selected = false; saveCart(); render();
         document.getElementById("commerce-cart")?.scrollIntoView({ behavior: "smooth", block: "start" });
       });
-      root.querySelectorAll("[data-cart-remove]").forEach((button) => button.onclick = () => { cart.delete(button.dataset.cartRemove); selected = false; render(); document.getElementById("commerce-cart")?.scrollIntoView({ block: "start" }); });
+      root.querySelectorAll("[data-cart-remove]").forEach((button) => button.onclick = () => { cart.delete(button.dataset.cartRemove); selected = false; saveCart(); render(); document.getElementById("commerce-cart")?.scrollIntoView({ block: "start" }); });
+      root.querySelector("[data-cart-continue]")?.addEventListener("click", () => { selected = false; render(); document.querySelector(".commerce-product-grid")?.scrollIntoView({ behavior: "smooth", block: "start" }); });
       root.querySelector("[data-cart-checkout]")?.addEventListener("click", () => { selected = true; render(); document.getElementById("commerce-checkout")?.scrollIntoView({ behavior: "smooth", block: "start" }); });
       document.getElementById("commerce-order-form")?.addEventListener("submit", async (event) => {
         event.preventDefault(); const button = event.target.querySelector("button[type=submit]"); button.disabled = true;
         const values = Object.fromEntries(new FormData(event.target));
         try {
           const order = await api(`/api/live/store/${document.body.dataset.ref}/orders`, "POST", { ...values, agreed: values.agreed === "on", items: cartItems().map((item) => ({ product_id: item.product.id, option_name: item.option_name, quantity: item.quantity })) });
-          location.href = order.status_url;
+          cart.clear(); saveCart(); location.href = order.status_url;
         } catch (error) { document.getElementById("commerce-order-error").textContent = error.message; button.disabled = false; }
       });
     };
-    api(`/api/live/store/${document.body.dataset.ref}`).then((value) => { data = value; render(); }).catch(() => { root.innerHTML = `<p class="commerce-empty">Store unavailable.</p>`; });
+    api(`/api/live/store/${document.body.dataset.ref}`).then((value) => { data = value; restoreCart(); render(); }).catch(() => { root.innerHTML = `<p class="commerce-empty">Store unavailable.</p>`; });
     return;
   }
   if (tab === "receipt" || tab === "receipt-preview") {
