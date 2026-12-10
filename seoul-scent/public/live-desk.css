@@ -11,6 +11,7 @@
 .live-detail .live-channel-link{display:inline-flex;align-items:center;min-height:44px;padding:10px 14px;border:1px solid #8ebd9a;border-radius:9px;background:#e9f5eb;color:#1c6440;font-size:14px;font-weight:800;text-decoration:underline;text-underline-offset:3px}
 .live-detail .live-channel-link:hover,.live-detail .live-channel-link:focus-visible{background:#d9eddd;border-color:#3c8352;outline:2px solid #3c8352;outline-offset:2px}
 .live-gate{scroll-margin-top:22px;padding:24px;background:#fff;border:1px solid #dce7da;border-radius:16px}.live-gate h2{font-size:20px;line-height:1.35;margin:0 0 12px}.live-gate p{font-size:13px;line-height:1.7;color:#526b57;margin:0 0 18px}.live-gate-actions{display:flex;flex-wrap:wrap;gap:10px}.live-gate .live-primary,.live-gate .live-secondary{display:inline-flex;align-items:center;justify-content:center;min-height:45px;padding:12px 17px;border-radius:9px;font-size:12px;font-weight:800}.live-gate .live-secondary{border:1px solid #bed6c1;background:#fff;color:#27573f}
+.live-overview .live-overview-gate{padding:12px 14px;margin:0 0 16px;border:1px solid #e5d6a8;border-radius:9px;background:#fff8e7;color:#715827;font-size:12px;line-height:1.6;font-weight:700}
 @media(max-width:740px){
   .live-admin{grid-template-columns:minmax(0,1fr)}
   .live-sidebar,.live-admin-main{width:100%;min-width:0}

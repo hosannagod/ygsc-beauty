@@ -44,11 +44,15 @@ test("live desk keeps applicants admin-only and emails selected people once", as
   const guestPage = await request("/live/apply");
   assert.match(await guestPage.text(), /가입·로그인 후 신청하세요/);
   const basicPage = await request("/live/apply", "GET", undefined, creatorCookie);
-  assert.match(await basicPage.text(), /브론즈 인증 후 신청하세요/);
+  const basicHtml = await basicPage.text();
+  assert.match(basicHtml, /현재 계정은 브론즈 인증 전입니다/);
+  assert.match(basicHtml, /href="\/profile">브론즈 인증하기/);
   db.prepare("UPDATE influencer_profiles SET onboarding_approved=1 WHERE user_id=(SELECT id FROM users WHERE email='creator@example.com')").run();
   assert.equal((await request("/api/live/apply", "POST", { ...hostApplication, email: "other@example.com" }, creatorCookie)).status, 409);
   const eligiblePage = await request("/live/apply", "GET", undefined, creatorCookie);
-  assert.match(await eligiblePage.text(), /value="creator@example.com"/);
+  const eligibleHtml = await eligiblePage.text();
+  assert.match(eligibleHtml, /value="creator@example.com"/);
+  assert.match(eligibleHtml, /href="#host-application">조건 확인 후 지원서 작성/);
   const publicApply = await request("/api/live/apply", "POST", hostApplication, creatorCookie);
   assert.equal(publicApply.status, 200, await publicApply.clone().text());
   const duplicate = await request("/api/work/admin/live/applicants/import", "POST", {
