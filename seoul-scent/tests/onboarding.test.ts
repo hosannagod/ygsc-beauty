@@ -60,7 +60,7 @@ test("promotion review authorizes Bronze without campaign/certificate credit; pr
     assert.equal(profile.campaign_eligible, false);
     assert.equal(
       tierLabel(profile.tier, 0, profile.onboarding_approved),
-      "기본",
+      "일반",
     );
     const future = (days: number) =>
       new Intl.DateTimeFormat("en-CA", {

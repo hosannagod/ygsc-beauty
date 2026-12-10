@@ -53,8 +53,8 @@
     ).format(new Date(n));
   const tierName = (tier, count, approved = 0) =>
     count === 0 && !approved
-      ? t("기본")
-      : [t("브론즈"), t("실버"), t("골드"), t("플래티넘")][tier] || t("기본");
+      ? t("일반")
+      : [t("브론즈"), t("실버"), t("골드"), t("플래티넘")][tier] || t("일반");
   let gradeRules = { silver: 10, gold: 50, platinum: 100 };
   let infoIndex = 0;
   const gradeInfo = () => {
@@ -340,20 +340,22 @@
       ${role !== "influencer" ? html`<p class="small muted">지원 ${c.applicant_count} · 선정 ${c.selected_count} · 완료 ${c.completed_count}</p>` : ""}
       ${role === "admin" ? `<div class="button-row"><a class="secondary" href="/campaigns/${c.id}#capacity-editor">${t("정원 편집")}</a><button class="secondary" data-delete-campaign="${c.id}">${t("캠페인 삭제")}</button></div>` : ""}
     </article>`;
-  const liveHostCard = () => {
+  const liveHostCard = (bronzeVerified = true) => {
     const en = window.ScentI18n.lang === "en";
+    const gate = bronzeVerified ? "" : ' data-live-host-apply="1"';
     return `<article class="campaign-card live-host-card">
       <div class="card-top"><span class="status status-recruiting">${en ? "Always open" : "상시 모집"}</span><span class="muted">SEOUL SCENT</span></div>
-      <div class="campaign-card-intro"><div><a href="/live/apply"><h3>${en ? "Live Commerce Creator / Host Open Call" : "라이브커머스 크리에이터(호스트) 모집"}</h3></a>
+      <div class="campaign-card-intro"><div><a href="/live/apply"${gate}><h3>${en ? "Live Commerce Creator / Host Open Call" : "라이브커머스 크리에이터(호스트) 모집"}</h3></a>
         <p class="product">${en ? "K-beauty, fashion and food live commerce hosts" : "K-뷰티·패션·푸드 라이브 호스트"}</p>
         <p class="muted clamp">${en ? "Start streaming from home and expand your product lineup as sales grow. Selected applicants receive the next steps by email." : "자택에서 방송을 시작하고, 판매 성과에 따라 제품 구성을 확대합니다. 선정자에게 후속 절차를 이메일로 안내합니다."}</p></div>
-        <a class="campaign-card-thumbnail" href="/live/apply" aria-label="${en ? "Apply to be a host" : "호스트 지원하기"}"><img src="/assets/live-host-recruitment.svg" alt="" loading="eager"></a></div>
+        <a class="campaign-card-thumbnail" href="/live/apply"${gate} aria-label="${en ? "Apply to be a host" : "호스트 지원하기"}"><img src="/assets/live-host-recruitment.svg" alt="" loading="eager"></a></div>
       <div class="live-host-highlights">
         <p><strong>${en ? "Broadcast" : "방송 조건"}</strong><span>${en ? "3+ sessions per week · 3+ hours each" : "주 3회 이상 · 회당 3시간 이상"}</span></p>
         <p><strong>${en ? "Process" : "진행 절차"}</strong><span>${en ? "Apply → review → selected host details" : "지원 → 검토 → 선정자 정보 입력"}</span></p>
       </div>
       <div class="campaign-meta"><span>${en ? "15–30% sales share" : "판매 수익쉐어 15~30%"}</span><span>${en ? "No base pay" : "고정급여 없음"}</span></div>
-      <div class="card-bottom"><span>${en ? "Applications open year-round" : "상시 모집 · 초기 제품 20종"}</span><a class="text-link" href="/live/apply">${en ? "Apply now" : "지원하기"} →</a></div>
+      <div class="card-bottom"><span>${en ? "Applications open year-round" : "상시 모집 · 초기 제품 20종"}</span><a class="text-link" href="/live/apply"${gate}>${en ? "Apply now" : "지원하기"} →</a></div>
+      ${bronzeVerified ? "" : `<p class="live-host-gate-warning" data-live-host-notice role="status" tabindex="-1" hidden>${en ? "Please get approved for Bronze tier before applying." : "브론즈 등급으로 승인받고 지원해 주세요."} <a href="/profile">${en ? "Get verified" : "브론즈 인증하기"} →</a></p>`}
     </article>`;
   };
   const applicationCard = (a) =>
@@ -521,6 +523,8 @@
   }
   async function campaigns() {
     const { campaigns } = await api("/campaigns");
+    const profile = role === "influencer" ? (await api("/profile")).profile : null;
+    const bronzeVerified = !profile || profile.completed_count > 0 || profile.onboarding_approved === 1;
     const selectedDrafts = new Set();
     const en = window.ScentI18n.lang === "en";
     const otherCampaigns = role === "brand"
@@ -588,7 +592,7 @@
             const draftActions = role === "admin" && group === "draft"
               ? `<div class="draft-bulk-actions"><label><input type="checkbox" data-draft-select-all> ${en ? "Select all shown" : "보이는 초안 전체 선택"}</label><button class="secondary draft-bulk-delete" type="button" data-bulk-delete-drafts disabled>${en ? "Delete selected" : "선택 삭제"} (<span data-draft-count>0</span>)</button></div>`
               : "";
-            return `<div class="section-heading"><h2>${statusLabels[group]} <span class="muted">${items.length + (pinned ? 1 : 0)}</span></h2>${draftActions}</div><section class="campaign-grid">${pinned ? liveHostCard() : ""}${items.map((c) => campaignCard(c, role === "admin" && group === "draft")).join("")}</section>`;
+            return `<div class="section-heading"><h2>${statusLabels[group]} <span class="muted">${items.length + (pinned ? 1 : 0)}</span></h2>${draftActions}</div><section class="campaign-grid">${pinned ? liveHostCard(bronzeVerified) : ""}${items.map((c) => campaignCard(c, role === "admin" && group === "draft")).join("")}</section>`;
           }).join("")
         : empty(
             t("캠페인이 없습니다"),
@@ -610,6 +614,16 @@
       selectAll.indeterminate = visible.some((checkbox) => checkbox.checked) && !selectAll.checked;
     };
     const results = document.querySelector("#campaign-results");
+    results.addEventListener("click", (event) => {
+      const link = event.target.closest("[data-live-host-apply]");
+      if (!link) return;
+      event.preventDefault();
+      const notice = results.querySelector("[data-live-host-notice]");
+      if (!notice) return;
+      notice.hidden = false;
+      notice.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      notice.focus({ preventScroll: true });
+    });
     results.addEventListener("change", (event) => {
       if (event.target.matches("[data-draft-select-all]")) {
         for (const checkbox of results.querySelectorAll("[data-draft-id]")) {
@@ -1738,7 +1752,7 @@
       ) +
       `<section class="kpi-grid" id="user-stats">${stats()}</section>` +
       `<div class="button-row"><a class="secondary" href="#user-results">${t("인플루언서 목록")}</a><a class="secondary" href="#promotion-admin">${t("홍보 인증 관리")}</a><a class="secondary" href="#admin-imports">${t("회원·이력 엑셀 등록")}</a><a class="secondary" href="/api/work/admin/influencers.xlsx">${t("전체 명단 XLSX 다운로드")}</a><a class="secondary" href="/api/work/admin/brand-introduction.pdf">${t("브랜드 소개서 PDF")}</a><a class="secondary" href="/api/work/admin/brand-introduction.pptx">${t("브랜드 소개서 PPT")}</a><a class="secondary" href="/api/work/admin/reports/content-followers.xlsx">${t("콘텐츠 링크·팔로워 XLSX")}</a></div>` +
-      `<div class="toolbar"><input id="user-search" aria-label="${t("인플루언서 검색")}" placeholder="${t("이름·이메일·연락처·국적 검색")}"><select id="user-role" aria-label="${t("계정 유형")} "><option value="influencer">${t("전체 인플루언서")}</option><option value="brand">${t("브랜드")}</option><option value="admin">${t("운영사")}</option><option value="all">${t("전체 계정")}</option></select><select id="user-grade" aria-label="${t("등급 필터")}"><option value="all">${t("전체 등급")}</option>${["basic", "bronze", "silver", "gold", "platinum"].map((value, i) => `<option value="${value}">${[t("기본"), t("브론즈"), t("실버"), t("골드"), t("플래티넘")][i]}</option>`).join("")}</select><select id="user-status" aria-label="${t("상태 필터")}"><option value="all">${t("전체 상태")}</option><option value="pending">${t("홍보 인증 검토 대기")}</option><option value="restricted">${t("지원 제한 중")}</option></select></div><div class="section-heading"><p id="user-count" class="muted" aria-live="polite"></p><button class="secondary" data-toggle-users aria-expanded="true" aria-controls="user-results">${t("목록 접기")}</button></div><div class="panel table-wrap" id="user-results"></div>`;
+      `<div class="toolbar"><input id="user-search" aria-label="${t("인플루언서 검색")}" placeholder="${t("이름·이메일·연락처·국적 검색")}"><select id="user-role" aria-label="${t("계정 유형")} "><option value="influencer">${t("전체 인플루언서")}</option><option value="brand">${t("브랜드")}</option><option value="admin">${t("운영사")}</option><option value="all">${t("전체 계정")}</option></select><select id="user-grade" aria-label="${t("등급 필터")}"><option value="all">${t("전체 등급")}</option>${["basic", "bronze", "silver", "gold", "platinum"].map((value, i) => `<option value="${value}">${[t("일반"), t("브론즈"), t("실버"), t("골드"), t("플래티넘")][i]}</option>`).join("")}</select><select id="user-status" aria-label="${t("상태 필터")}"><option value="all">${t("전체 상태")}</option><option value="pending">${t("홍보 인증 검토 대기")}</option><option value="restricted">${t("지원 제한 중")}</option></select></div><div class="section-heading"><p id="user-count" class="muted" aria-live="polite"></p><button class="secondary" data-toggle-users aria-expanded="true" aria-controls="user-results">${t("목록 접기")}</button></div><div class="panel table-wrap" id="user-results"></div>`;
     const render = () => {
       document.querySelector("#user-stats").innerHTML = stats();
       const q = document
@@ -1849,7 +1863,7 @@
           <h2>${t("등급 기준")}${gradeInfo()}</h2>
           <p class="muted">
             홍보 인증 승인 또는 완료 캠페인 1개 이상이면 브론즈입니다. 신규
-            가입자는 기본 등급이며 홍보 인증은 완료 횟수에 포함하지 않습니다.
+            가입자는 일반 등급이며 홍보 인증은 완료 횟수에 포함하지 않습니다.
             실버·골드·플래티넘은 실제 완료 횟수로 승급합니다. 노쇼 강등과 지원
             제한은 유지됩니다.
           </p>

@@ -2021,3 +2021,5 @@ dialog.influencer-detail {
 .live-host-highlights p{display:flex;gap:10px;margin:0;line-height:1.5}
 .live-host-highlights strong{min-width:54px;color:#244c38}
 .live-host-card .card-bottom{margin-top:auto}
+.live-host-gate-warning{margin:14px 0 0;padding:12px 14px;border:1px solid #e5d6a8;border-radius:9px;background:#fff8e7;color:#715827;font-size:13px;line-height:1.5;font-weight:700}
+.live-host-gate-warning a{color:#28543f;text-decoration:underline;text-underline-offset:3px}
