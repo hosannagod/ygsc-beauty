@@ -529,6 +529,40 @@ export function registerWorkflow(
     }),
   );
   app.post(
+    "/api/work/admin/campaigns/:id/disable-draft-review",
+    wrap(async (c) => {
+      const admin = role(c, "admin"), b = await body(c);
+      const campaign = campaignFor(db, id(c), admin, true);
+      if (b.confirm_title !== campaign.title)
+        fail("캠페인명을 확인해 주세요.", 409);
+      if (campaign.is_draft || campaign.status !== "closed" || !campaign.review_required)
+        fail("초안 검수가 필요한 모집 마감 캠페인만 변경할 수 있습니다.", 409);
+      if (campaign.final_due <= Date.now())
+        fail("최종 제출 기한을 먼저 연장해 주세요.", 409);
+      const result = db.transaction(() => {
+        const changed = db.prepare(
+          "UPDATE campaigns SET review_required=0,draft_date=final_date,draft_due=final_due WHERE id=? AND review_required=1"
+        ).run(campaign.id);
+        if (!changed.changes) fail("초안 검수 설정이 이미 변경되었습니다.", 409);
+        const reset = db.prepare(
+          "UPDATE applications SET status='shipping',updated_at=CURRENT_TIMESTAMP WHERE campaign_id=? AND status IN ('draft_submitted','revision_requested','draft_approved')"
+        ).run(campaign.id);
+        const participants = db.prepare(
+          "SELECT id,influencer_id FROM applications WHERE campaign_id=? AND status NOT IN ('applied','rejected','completed','no_show')"
+        ).all(campaign.id) as { id: number; influencer_id: number }[];
+        for (const participant of participants)
+          notify(db, participant.influencer_id,
+            `${campaign.title}: 초안 검수가 해제되었습니다. 게시물을 공개한 뒤 최종 SNS 링크를 제출해 주세요.`,
+            `/applications/${participant.id}`);
+        db.prepare(
+          "INSERT INTO admin_audit(actor_id,action,note,created_at) VALUES(?,'campaign_draft_review_disabled',?,?)"
+        ).run(admin.id, JSON.stringify({ campaign_id: campaign.id, previous_review_required: 1, reset_applications: reset.changes, notified: participants.length }), Date.now());
+        return { success: true, review_required: false, reset_applications: reset.changes, notified: participants.length };
+      })();
+      return c.json(result);
+    }),
+  );
+  app.post(
     "/api/work/admin/campaigns/:id/restore-auto-no-shows",
     wrap(async (c) => {
       const admin = role(c, "admin"),

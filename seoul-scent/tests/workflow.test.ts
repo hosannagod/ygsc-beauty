@@ -1971,6 +1971,36 @@ test("closed campaigns can extend the final deadline without resetting participa
   }
 });
 
+test("admin can disable draft review for a closed campaign while preserving submitted drafts", async () => {
+  const f = await fixture();
+  try {
+    const id = await f.create({ review_required: true });
+    const applicationId = await f.apply(id);
+    assert.equal((await f.action(applicationId, "select")).status, 200);
+    assert.equal((await f.action(applicationId, "ship", { carrier: "CJ대한통운", tracking_number: "123456789" })).status, 200);
+    const draft = "https://example.com/original-draft";
+    f.db.prepare("UPDATE applications SET status='draft_submitted',draft_url=? WHERE id=?").run(draft, applicationId);
+    assert.equal((await f.req("brand", `/campaigns/${id}/close`, "POST", { confirm_close: true })).status, 200);
+    const path = `/admin/campaigns/${id}/disable-draft-review`;
+    assert.equal((await f.req("brand", path, "POST", { confirm_title: campaign.title })).status, 403);
+    assert.equal((await f.req("admin", path, "POST", { confirm_title: "wrong" })).status, 409);
+    const response = await f.req("admin", path, "POST", { confirm_title: campaign.title });
+    assert.equal(response.status, 200, await response.clone().text());
+    assert.equal((await response.json() as any).reset_applications, 1);
+    const updated = f.db.prepare("SELECT review_required,draft_due,final_due FROM campaigns WHERE id=?").get(id) as any;
+    assert.equal(updated.review_required, 0);
+    assert.equal(updated.draft_due, updated.final_due);
+    const application = f.db.prepare("SELECT status,draft_url FROM applications WHERE id=?").get(applicationId) as any;
+    assert.deepEqual(application, { status: "shipping", draft_url: draft });
+    const url = "https://www.instagram.com/reel/published/";
+    assert.equal((await f.req("admin", `/admin/applications/${applicationId}/content-links`, "POST", { confirm_email: "influencer@test.com", url })).status, 200);
+    assert.equal((f.db.prepare("SELECT status,final_url FROM applications WHERE id=?").get(applicationId) as any).final_url, url);
+    assert.equal((await f.req("admin", path, "POST", { confirm_title: campaign.title })).status, 409);
+  } finally {
+    f.db.close();
+  }
+});
+
 test("existing campaigns migrate once without losing applications or schedule data", async () => {
   const f = await fixture();
   try {
