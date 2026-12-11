@@ -1901,6 +1901,32 @@ export function registerWorkflow(
       return c.json({ batch_key: batchKey, recipients });
     }),
   );
+  app.get(
+    "/api/work/admin/targeted-email/report/:batchPrefix",
+    wrap((c) => {
+      role(c, "admin");
+      const batchPrefix = text(c.req.param("batchPrefix"), "발송 키 접두사", 8, 80);
+      if (!/^[a-z0-9-]+$/.test(batchPrefix)) fail("발송 키 형식을 확인해 주세요.");
+      const pattern = `targeted:${batchPrefix}%`;
+      const statuses = db.prepare(`SELECT status,COUNT(*) AS count FROM broadcast_email_outbox
+        WHERE event_key LIKE ? GROUP BY status`).all(pattern);
+      const results = db.prepare(`WITH sent AS (
+          SELECT user_id,MIN(sent_at) AS sent_at FROM broadcast_email_outbox
+          WHERE event_key LIKE ? AND status='sent' AND sent_at IS NOT NULL GROUP BY user_id
+        ), applied AS (
+          SELECT s.user_id,COUNT(DISTINCT e.application_id) AS applications
+          FROM sent s JOIN applications a ON a.influencer_id=s.user_id
+          JOIN application_events e ON e.application_id=a.id AND e.status='applied' AND e.created_at>=s.sent_at
+          GROUP BY s.user_id
+        ) SELECT
+          (SELECT COUNT(*) FROM sent) AS sent_recipients,
+          (SELECT COUNT(*) FROM applied) AS applied_recipients,
+          COALESCE((SELECT SUM(applications) FROM applied),0) AS applications_after_send`).get(pattern) as {
+            sent_recipients: number; applied_recipients: number; applications_after_send: number;
+          };
+      return c.json({ batch_prefix: batchPrefix, statuses, ...results });
+    }),
+  );
   app.post(
     "/api/work/admin/november-campaign-update",
     wrap(async (c) => {

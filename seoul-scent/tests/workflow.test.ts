@@ -2453,6 +2453,36 @@ test("admin can record a participant's first and second final links with an audi
   }
 });
 
+test("targeted email report counts applications only after each recipient's actual send", async () => {
+  const f = await fixture();
+  try {
+    f.db.prepare("UPDATE users SET email='hosannagod@gmail.com' WHERE id=?").run(f.ids.admin);
+    const campaignId = await f.create();
+    const first = await f.apply(campaignId);
+    const second = await f.apply(campaignId, "other");
+    const eventTime = (applicationId: number) => (f.db.prepare(
+      "SELECT MIN(created_at) AS value FROM application_events WHERE application_id=? AND status='applied'"
+    ).get(applicationId) as { value: number }).value;
+    const insert = f.db.prepare(`INSERT INTO broadcast_email_outbox
+      (user_id,event_key,recipient,subject,body,status,next_attempt,sent_at,created_at)
+      VALUES(?,?,?,'Invitation','Body','sent',0,?,0)`);
+    insert.run(f.ids.influencer, `targeted:creator-first-apply-2026-12-14-1:${f.ids.influencer}`,
+      "influencer@test.com", eventTime(first) - 1000);
+    insert.run(f.ids.other, `targeted:creator-first-apply-2026-12-15-1:${f.ids.other}`,
+      "other@test.com", eventTime(second) + 1000);
+    const path = "/admin/targeted-email/report/creator-first-apply-2026-12";
+    assert.equal((await f.req("brand", path)).status, 403);
+    const response = await f.req("admin", path);
+    assert.equal(response.status, 200, await response.clone().text());
+    const report = await response.json() as any;
+    assert.equal(report.sent_recipients, 2);
+    assert.equal(report.applied_recipients, 1);
+    assert.equal(report.applications_after_send, 1);
+  } finally {
+    f.db.close();
+  }
+});
+
 test("admin can record final content after participation confirmation before tracking is registered", async () => {
   const f = await fixture();
   try {
