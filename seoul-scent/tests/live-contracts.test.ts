@@ -38,6 +38,17 @@ test("admin schedules only completed host contracts and host signs own document"
     assert.equal((db.prepare("SELECT COUNT(*) AS n FROM broadcast_email_outbox").get() as any).n,0);
     const queued=await request("/api/work/admin/live/contracts/schedule","POST",admin,{scheduled_at:when,payout_day:0,confirm:true,terms_approved:true,expected_ids:[id]});
     assert.equal((await queued.json() as any).queued,1);
+    const emailPreview=await request("/api/work/admin/live/contracts/refresh-pending-email","POST",admin,{});
+    assert.equal(emailPreview.status,200);
+    const emailPreviewData=await emailPreview.json() as any;
+    assert.deepEqual(emailPreviewData.expected_ids,[id]);
+    assert.match(emailPreviewData.body,/3일 이내/);
+    assert.match(emailPreviewData.body,/within 3 days/);
+    assert.equal((await request("/api/work/admin/live/contracts/refresh-pending-email","POST",admin,{confirm:true,expected_ids:[id]})).status,200);
+    const queuedMail=db.prepare("SELECT body,next_attempt,status FROM broadcast_email_outbox LIMIT 1").get() as any;
+    assert.match(queuedMail.body,/3일 이내/);
+    assert.equal(queuedMail.next_attempt,when);
+    assert.equal(queuedMail.status,"pending");
     assert.equal((await request("/api/work/admin/live/contracts/schedule","POST",admin,{scheduled_at:when,payout_day:0,confirm:true,terms_approved:true,expected_ids:[id]})).status,409);
     const hostPage=await request("/api/work/live/contract","GET",host);
     assert.equal(hostPage.status,200);

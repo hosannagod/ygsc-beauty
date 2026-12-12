@@ -14,6 +14,15 @@ const sealHash = () => sealReady() ? createHash("sha256").update(readFileSync(jo
 const hash = (value: string) => createHash("sha256").update(value).digest("hex");
 const esc = (value: unknown) => String(value ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 const kstDay = (at: number) => new Date(at + 9 * 3600_000).toISOString().slice(0, 10);
+const contractEmail = (name: string, origin: string, payoutDay: number) => {
+  const link = `${origin}/live/contract`;
+  const payoutKo = payoutDay === 0 ? "익월 말일" : `익월 ${payoutDay}일`;
+  const payoutEn = payoutDay === 0 ? "the last day of the following month" : `day ${payoutDay} of the following month`;
+  return {
+    subject: "[SEOUL SCENT] 3개월 라이브커머스 호스트 계약서 확인 및 서명",
+    body: `${name}님, 안녕하세요. SEOUL SCENT입니다.\n\n3개월 라이브커머스 호스트 계약서를 준비했습니다. 아래 링크에서 회원 계정으로 로그인해 계약 조건, 주소, 방송 시간, 수익 배분을 확인해 주세요. 계약 기간은 서명한 날부터 3개월이며, 확정 매출 수수료는 ${payoutKo}에 정산합니다.\n\n메일을 받으신 날부터 3일 이내에 계약 내용을 확인하고 이 메일로 진행 여부를 회신해 주세요. 진행에 동의하시면 링크에서 계약서에 서명해 주시기 바랍니다.\n\n서명을 완료하면 첫 방송용 제품 20개를 선택할 수 있습니다. 선택 목록을 확인한 뒤 공급사에 샘플 출고를 요청하겠습니다.\n\n계약서 확인·서명: ${link}\n\n문의 사항은 이 메일로 회신해 주세요.\n감사합니다.\nSEOUL SCENT 드림\n\n--- English ---\n\nHello ${name},\n\nYour 3-month live commerce host agreement is ready. Please sign in using the link below to review the contract terms, address, broadcast schedule and commission. The term starts on the day you sign, and confirmed sales commissions are settled on ${payoutEn}.\n\nPlease review the agreement and reply to this email within 3 days of receiving it to confirm whether you would like to proceed. If you agree, please sign the agreement at the link below.\n\nAfter signing, you can select 20 products for your first broadcasts. We will review your choices and request sample shipment from the suppliers.\n\nReview and sign: ${link}\n\nPlease reply to this email if you have any questions.\nBest regards,\nSEOUL SCENT\nhosannagod@gmail.com`
+  };
+};
 export function contractDates(signedAt: number) {
   const startsOn = kstDay(signedAt);
   const [year, month, day] = startsOn.split("-").map(Number);
@@ -85,6 +94,32 @@ export function registerLiveContracts(app: App, db: DB) {
     : row.document_html;
   app.get("/admin/live/contracts", c => admin(c) ? c.html(layout("호스트 계약 관리", `<div class="heading"><div><div class="eyebrow">SEOUL SCENT · LIVE DESK</div><h1>호스트 계약 관리</h1><p>정보 입력 완료 호스트의 발송·서명·계약 기간을 한곳에서 확인합니다.</p></div><div><a href="/admin/live">지원자 관리 ↗</a> · <a href="/admin/live/sample-requests">샘플 신청 보기 ↗</a></div></div><div id="contracts-root">불러오는 중…</div>`, "live-contracts-admin.js")) : forbidden(c));
   app.get("/api/work/admin/live/contracts", c => admin(c) ? c.json({hosts:list(),email_configured:emailConfig().configured,seal_ready:sealReady()}) : forbidden(c));
+  app.post("/api/work/admin/live/contracts/refresh-pending-email", async c => {
+    if (!admin(c)) return forbidden(c);
+    const request = await c.req.json().catch(()=>null);
+    const rows = db.prepare(`SELECT ct.applicant_id,a.legal_name,ct.payout_day,e.id AS email_id
+      FROM live_host_contracts ct JOIN live_host_applicants a ON a.id=ct.applicant_id
+      JOIN broadcast_email_outbox e ON e.id=ct.email_id
+      WHERE ct.status='scheduled' AND e.status='pending' AND e.next_attempt>? AND e.event_key='live-host-contract:'||ct.applicant_id
+      ORDER BY ct.applicant_id`).all(Date.now()) as {applicant_id:number;legal_name:string;payout_day:number;email_id:number}[];
+    const ids = rows.map(row=>row.applicant_id);
+    if (!rows.length) return c.json({error:"발송 전인 계약 메일이 없습니다."},409);
+    const origin = emailConfig().origin;
+    if (request?.confirm !== true) return c.json({count:rows.length,expected_ids:ids,...contractEmail(rows[0].legal_name,origin,rows[0].payout_day)});
+    if (!Array.isArray(request?.expected_ids) || JSON.stringify(request.expected_ids)!==JSON.stringify(ids))
+      return c.json({error:"발송 대상이 변경됐습니다. 다시 미리보기 해주세요."},409);
+    const now = Date.now();
+    db.transaction(()=>{
+      const update = db.prepare("UPDATE broadcast_email_outbox SET subject=?,body=? WHERE id=? AND status='pending' AND next_attempt>?");
+      for (const row of rows) {
+        const message = contractEmail(row.legal_name,origin,row.payout_day);
+        if (update.run(message.subject,message.body,row.email_id,now).changes!==1) throw new Error("계약 메일 상태가 변경됐습니다.");
+      }
+      db.prepare("INSERT INTO admin_audit(actor_id,action,note,created_at) VALUES(?,'live_contract_email_refreshed',?,?)")
+        .run(c.get("user")!.id,JSON.stringify({ids}),now);
+    })();
+    return c.json({updated:rows.length});
+  });
   app.get("/admin/live/contracts/:id/document", c => {
     if(!admin(c))return forbidden(c);
     const id=Number(c.req.param("id"));if(!Number.isSafeInteger(id)||id<1)return c.notFound();
@@ -114,9 +149,7 @@ export function registerLiveContracts(app: App, db: DB) {
         snapshot.shipping_phone=details.shipping_phone;snapshot.platform_account=details.platform_account;
         const documentHtml=contractBody(snapshot);
         const documentHash=hash(documentHtml);
-        const link=`${config.origin}/live/contract`;
-        const subject="[SEOUL SCENT] 3개월 라이브커머스 호스트 계약서 확인 및 서명";
-        const body=`${h.legal_name}님, 안녕하세요. SEOUL SCENT입니다.\n\n호스트 계약서를 준비했습니다. 회원 계정으로 로그인해 계약 조건, 주소, 방송 시간, 수익 배분을 확인하고 서명해 주세요. 계약 기간은 서명한 날부터 3개월이며 확정 매출 수수료는 익월 말일 정산합니다.\n\n서명 후 화면에서 사진과 가격을 확인하고 첫 방송용 제품 20개를 선택해 주세요. 신청 목록을 확인한 뒤 공급사에 샘플 출고를 요청하겠습니다.\n\n계약서 확인·서명: ${link}\n\nHello ${h.legal_name},\nYour 3-month live commerce host agreement is ready. Sign in to review and sign it. The term starts on the day you sign. Confirmed sales commissions are settled on the last day of the following month. After signing, choose 20 products for your first broadcasts; we will arrange samples with suppliers after reviewing your selection.\n${link}\n\nSEOUL SCENT · hosannagod@gmail.com`;
+        const {subject,body}=contractEmail(h.legal_name,config.origin,day);
         const result=db.prepare("INSERT INTO broadcast_email_outbox(user_id,event_key,recipient,subject,body,next_attempt,created_at) VALUES(?,?,?,?,?,?,?)")
           .run(h.user_id,`live-host-contract:${h.id}`,h.email,subject,body,schedule,now);
         db.prepare(`INSERT INTO live_host_contracts(applicant_id,user_id,snapshot_json,document_html,document_hash,terms_version,payout_day,scheduled_at,email_id,created_at)
