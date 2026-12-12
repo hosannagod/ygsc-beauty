@@ -46,10 +46,14 @@ function emailHtml(text: string, primary?: { url: string; label: string }, liveH
       return `<!doctype html><html><body><div style="font-family:Arial,sans-serif;line-height:1.6;color:#1f312b">${render(korean)}${action("선별자 정보 입력하기 / Complete host details")}<hr style="border:0;border-top:1px solid #d9e2d9;margin:28px 0">${render(english)}${action("Complete host details / 선별자 정보 입력하기")}</div></body></html>`;
     }
   }
-  const heroAlt = heroUrl?.includes("/live-host-process-en.png")
+  const hostProcessImage = heroUrl?.includes("/live-host-process-en.png");
+  const heroAlt = hostProcessImage
     ? "From contract signing to your first live broadcast: six-step process"
     : "Seoul Scent K-beauty campaigns";
-  const hero = heroUrl ? `<a href="${escapeHtml(heroUrl)}" style="display:block;margin:0 0 24px"><img src="${escapeHtml(heroUrl)}" alt="${heroAlt}" width="640" style="display:block;width:100%;max-width:640px;height:auto;border-radius:12px"></a>` : "";
+  const heroImage = heroUrl ? `<img src="${escapeHtml(heroUrl)}" alt="${heroAlt}" width="640" style="display:block;width:100%;max-width:640px;height:auto;border-radius:12px">` : "";
+  const hero = heroUrl ? hostProcessImage
+    ? `<div style="margin:0 0 24px">${heroImage}</div>`
+    : `<a href="${escapeHtml(heroUrl)}" style="display:block;margin:0 0 24px">${heroImage}</a>` : "";
   return `<!doctype html><html><body><div style="font-family:Arial,sans-serif;line-height:1.6;color:#1f312b">${hero}${render(message)}${button}${footer < 0 ? "" : render(visibleText.slice(footer))}</div></body></html>`;
 }
 
