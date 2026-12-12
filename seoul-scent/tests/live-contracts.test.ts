@@ -51,6 +51,16 @@ test("admin schedules only completed host contracts and host signs own document"
     assert.equal(signed.status,200);
     const dates=await signed.json() as any;
     assert.equal(dates.startsOn,new Date(Date.now()+9*3600_000).toISOString().slice(0,10));
+    const signedView=await request("/api/work/live/contract","GET",host);
+    const signedContract=(await signedView.json() as any).contract;
+    assert.match(signedContract.html,/class="signature-name">Host Legal/);
+    assert.match(signedContract.html,new RegExp(`${dates.startsOn} ~ ${dates.endsOn}`));
+    assert.ok(signedContract.signed_hash);
+    const hostDocument=await request("/live/contract/document","GET",host);
+    assert.equal(hostDocument.status,200);
+    assert.match(await hostDocument.text(),/계약 문서 SHA-256/);
+    assert.equal((await request(`/admin/live/contracts/${id}/document`,"GET",brand)).status,403);
+    assert.equal((await request(`/admin/live/contracts/${id}/document`,"GET",admin)).status,200);
     assert.equal((await request("/api/work/live/contract/sign","POST",host,body)).status,409);
     const adminList=await request("/api/work/admin/live/contracts","GET",admin);
     assert.equal((await adminList.json() as any).hosts[0].contract_status,"signed");

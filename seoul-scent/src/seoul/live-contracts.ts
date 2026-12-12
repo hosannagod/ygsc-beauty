@@ -23,10 +23,12 @@ export function contractDates(signedAt: number) {
 function layout(title: string, body: string, script: string) {
   return `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>${esc(title)} · Seoul Scent</title><link rel="stylesheet" href="/assets/live-contracts.css"><script src="/assets/${script}" defer></script></head><body><header><a class="logo" href="/dashboard">SEOUL SCENT</a><span>LIVE COMMERCE DESK</span></header><main>${body}</main></body></html>`;
 }
-function contractBody(s: any, signed = false) {
+function documentPage(html: string, hashValue: string, back: string) {
+  return `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>라이브커머스 계약서 · Seoul Scent</title><link rel="stylesheet" href="/assets/live-contracts.css"></head><body><main><div class="heading"><a href="${back}">← 계약 관리로 돌아가기</a><span class="muted">인쇄 메뉴에서 PDF로 저장할 수 있습니다.</span></div>${html}<p class="muted small">${hashValue ? "계약 문서 SHA-256: " + esc(hashValue) : ""}</p></main></body></html>`;
+}
+function contractBody(s: any) {
   const address = [s.postal_code, s.shipping_address, s.address_detail].filter(Boolean).join(" ");
-  const date = signed ? `${esc(s.starts_on)} ~ ${esc(s.ends_on)}` : "호스트가 서명한 날부터 3개월 (서명 후 날짜 자동 확정)";
-  return `<article class="contract"><div class="eyebrow">SEOUL SCENT · LIVE HOST AGREEMENT · ${version}</div><h1>라이브커머스 호스트 계약서</h1><p class="muted">Live Commerce Host Agreement</p><div class="callout">${signed ? `계약 기간: <b>${date}</b>` : `계약 기간: <b>${date}</b>`}</div>
+  return `<article class="contract"><div class="eyebrow">SEOUL SCENT · LIVE HOST AGREEMENT · ${version}</div><h1>라이브커머스 호스트 계약서</h1><p class="muted">Live Commerce Host Agreement</p><div class="callout">계약 기간: <b>호스트가 서명한 날부터 3개월 (서명 후 날짜 자동 확정)</b></div>
   <h2>계약 당사자 / Parties</h2><dl><dt>운영사</dt><dd>위세임(WESAME) · SEOUL SCENT<br>대표자 김은총 · 사업자등록번호 292-24-00401<br>경기도 화성시 병점구 효행로 1068, 6층 J213호(병점동, 리더스프라자)</dd><dt>호스트</dt><dd>${esc(s.legal_name)} · ${esc(s.email)}<br>${esc(s.shipping_phone)}<br>주소: ${esc(address)}</dd></dl>
   <h2>방송 조건 / Broadcast schedule</h2><p>합의한 고정 시간대에 주 3회 이상, 회당 최소 3시간 방송합니다. 호스트 방송 채널은 ${esc(s.platform_account)}이며 고정 가능 시간은 ${esc(s.fixed_schedule)}입니다. 일정 변경은 사전 협의합니다.</p><p class="en">At least three sessions per week, three hours each, at mutually agreed fixed times.</p>
   <h2>제품과 샘플 / Products and samples</h2><p>초기 제품 20개를 신청하고, 운영사가 공급 가능 여부를 확인해 출고 목록을 확정합니다. 제품별 수량과 반환이 불가능할 때 적용할 기준액은 출고 전 별첨으로 합의합니다. 샘플의 제3자 판매·양도는 금지합니다.</p><p class="en">The Host requests 20 products. The confirmed list, quantities and item-specific replacement values must be agreed in an annex before shipment. Samples may not be resold or transferred.</p>
@@ -34,7 +36,16 @@ function contractBody(s: any, signed = false) {
   <h2>방송 미이행과 샘플 반환 / Failure to broadcast</h2><p>정당한 사유 없이 합의한 방송을 시작하지 않거나 중단하면 운영사는 사유를 통지하고 시정을 요청합니다. 시정되지 않으면 반환 가능한 샘플을 요청일로부터 14일 이내 반송합니다. 반환할 수 없는 제품은 출고 전 합의한 별첨의 제품별 변상 기준액으로 정산합니다. 배송 지연·제품 하자·운영사 사유 및 불가항력은 호스트 미이행으로 보지 않습니다.</p><p class="en">If the Host fails to broadcast without good reason, the Company gives notice and an opportunity to remedy. Returnable samples must be sent back within 14 days of request. Unreturnable items are settled at values agreed before shipment. Company delays, product defects and force majeure are excluded.</p>
   <h2>콘텐츠와 배송 / Content and fulfilment</h2><p>호스트는 사실에 맞는 제품 정보와 필요한 광고 표시를 사용합니다. 구매자는 호스트 전용 링크로 주문하며, 운영사는 주문을 취합하고 브랜드사가 구매자에게 직접 배송합니다. 콘텐츠의 2차 이용은 별도 서면 합의가 필요합니다.</p><p class="en">The Host uses accurate claims and required ad disclosures. Orders are collected centrally and fulfilled directly by brands. Reuse of the Host's content requires separate written agreement.</p>
   <h2>해지와 개인정보 / Termination and privacy</h2><p>중대한 위반 시 서면 통지와 합리적인 시정 기회를 거쳐 해지할 수 있습니다. 개인정보는 계약·배송·정산 목적에 필요한 범위에서만 처리합니다.</p><p class="en">Material breach may lead to termination after written notice and a reasonable cure period. Personal data is used only for this agreement, shipment and settlement.</p>
-  <h2>서명 / Signature</h2><dl><dt>운영사</dt><dd>위세임 · 대표 김은총<br>${sealReady()?'<img src="/live/contract/company-seal" alt="위세임 인장" width="110" height="80">':'인장 원본 등록 후 계약 문서에 표시'}</dd><dt>호스트</dt><dd>${signed ? `${esc(s.signer_name)} · ${esc(new Date(s.signed_at).toLocaleString("ko-KR", {timeZone:"Asia/Seoul"}))} KST` : "본인 로그인과 비밀번호 재확인 후 서명"}</dd></dl><p class="muted small">계약 버전 ${version} · 서명 시각과 문서 해시는 별도로 보관됩니다.</p></article>`;
+  <h2>서명 / Signature</h2><dl><dt>운영사</dt><dd>위세임 · 대표 김은총<br>${sealReady()?'<img src="/live/contract/company-seal" alt="위세임 인장" width="110" height="80">':'인장 원본 등록 후 계약 문서에 표시'}</dd><dt>호스트</dt><dd>본인 로그인과 비밀번호 재확인 후 서명</dd></dl><p class="muted small">계약 버전 ${version} · 서명 시각과 문서 해시는 별도로 보관됩니다.</p></article>`;
+}
+function signedCopy(unsignedHtml: string, signedAt: number, name: string, startsOn: string, endsOn: string, documentHash: string) {
+  const period = '계약 기간: <b>호스트가 서명한 날부터 3개월 (서명 후 날짜 자동 확정)</b>';
+  const signature = '<dd>본인 로그인과 비밀번호 재확인 후 서명</dd>';
+  if (!unsignedHtml.includes(period) || !unsignedHtml.includes(signature)) throw new Error("계약서 원본의 서명란을 확인해 주세요.");
+  const time = new Date(signedAt).toLocaleString("ko-KR", {timeZone:"Asia/Seoul"});
+  return unsignedHtml
+    .replace(period, `계약 기간: <b>${esc(startsOn)} ~ ${esc(endsOn)}</b> · 서명일 기준 3개월`)
+    .replace(signature, `<dd><strong class="signature-name">${esc(name)}</strong><br>본인 확인 후 전자서명 · ${esc(time)} KST<br><span class="muted small">서명 대상 문서 SHA-256: ${esc(documentHash)}</span></dd>`);
 }
 export function initializeLiveContracts(db: DB) {
   db.exec(`CREATE TABLE IF NOT EXISTS live_host_contracts (
@@ -44,12 +55,16 @@ export function initializeLiveContracts(db: DB) {
     payout_day INTEGER NOT NULL, scheduled_at INTEGER NOT NULL, email_id INTEGER NOT NULL REFERENCES broadcast_email_outbox(id),
     signed_at INTEGER NOT NULL DEFAULT 0, starts_on TEXT NOT NULL DEFAULT '', ends_on TEXT NOT NULL DEFAULT '',
     signer_name TEXT NOT NULL DEFAULT '', signer_ip_hash TEXT NOT NULL DEFAULT '', signer_user_agent TEXT NOT NULL DEFAULT '',
+    signed_html TEXT NOT NULL DEFAULT '', signed_hash TEXT NOT NULL DEFAULT '',
     created_at INTEGER NOT NULL
   ); CREATE INDEX IF NOT EXISTS live_host_contract_user ON live_host_contracts(user_id);
   CREATE TABLE IF NOT EXISTS live_contract_sign_failures (
     user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
     failures INTEGER NOT NULL DEFAULT 0, locked_until INTEGER NOT NULL DEFAULT 0
   );`);
+  const columns = new Set((db.prepare("PRAGMA table_info(live_host_contracts)").all() as {name:string}[]).map(x=>x.name));
+  for (const name of ["signed_html", "signed_hash"])
+    if (!columns.has(name)) db.exec(`ALTER TABLE live_host_contracts ADD COLUMN ${name} TEXT NOT NULL DEFAULT ''`);
 }
 export function registerLiveContracts(app: App, db: DB) {
   const admin = (c: any) => c.get("user")?.role === "admin";
@@ -63,8 +78,18 @@ export function registerLiveContracts(app: App, db: DB) {
     WHERE a.status='info_submitted' ORDER BY a.id`) .all() as any[];
   const own = (userId: number) => db.prepare(`SELECT ct.*,e.status AS mail_status FROM live_host_contracts ct
     JOIN broadcast_email_outbox e ON e.id=ct.email_id WHERE ct.user_id=?`).get(userId) as any;
+  const byApplicant = (applicantId: number) => db.prepare("SELECT * FROM live_host_contracts WHERE applicant_id=?").get(applicantId) as any;
+  const finalizedHtml = (row: any) => row.signed_at
+    ? row.signed_html || signedCopy(row.document_html,row.signed_at,row.signer_name,row.starts_on,row.ends_on,row.document_hash)
+    : row.document_html;
   app.get("/admin/live/contracts", c => admin(c) ? c.html(layout("호스트 계약 관리", `<div class="heading"><div><div class="eyebrow">SEOUL SCENT · LIVE DESK</div><h1>호스트 계약 관리</h1><p>정보 입력 완료 호스트의 발송·서명·계약 기간을 한곳에서 확인합니다.</p></div><a href="/admin/live">지원자 관리 ↗</a></div><div id="contracts-root">불러오는 중…</div>`, "live-contracts-admin.js")) : forbidden(c));
   app.get("/api/work/admin/live/contracts", c => admin(c) ? c.json({hosts:list(),email_configured:emailConfig().configured,seal_ready:sealReady()}) : forbidden(c));
+  app.get("/admin/live/contracts/:id/document", c => {
+    if(!admin(c))return forbidden(c);
+    const id=Number(c.req.param("id"));if(!Number.isSafeInteger(id)||id<1)return c.notFound();
+    const row=byApplicant(id);if(!row)return c.notFound();
+    return c.html(documentPage(finalizedHtml(row),row.signed_hash||row.document_hash,"/admin/live/contracts"));
+  });
   app.post("/api/work/admin/live/contracts/schedule", async c => {
     if (!admin(c)) return forbidden(c);
     const body=await c.req.json().catch(()=>null);
@@ -111,11 +136,16 @@ export function registerLiveContracts(app: App, db: DB) {
     c.header("Content-Type","image/png");c.header("Cache-Control","private, no-store");
     return c.body(readFileSync(join(process.cwd(),"documents","company-seal.png")));
   });
+  app.get("/live/contract/document", c => {
+    const u=c.get("user");if(!u||u.role!=="influencer")return forbidden(c);
+    const row=own(u.id);if(!row)return c.notFound();
+    return c.html(documentPage(finalizedHtml(row),row.signed_hash||row.document_hash,"/live/contract"));
+  });
   app.get("/api/work/live/contract", c => {
     const u=c.get("user");if(!u||u.role!=="influencer")return c.json({error:"호스트 계정으로 로그인해 주세요."},403);
     const row=own(u.id);if(!row)return c.json({error:"발송된 계약서가 없습니다."},404);
     const snapshot=JSON.parse(row.snapshot_json);
-    return c.json({contract:{...snapshot,document_hash:row.document_hash,mail_status:row.mail_status,signed_at:row.signed_at,starts_on:row.starts_on,ends_on:row.ends_on,signer_name:row.signer_name,html:row.document_html}});
+    return c.json({contract:{...snapshot,document_hash:row.document_hash,signed_hash:row.signed_hash,mail_status:row.mail_status,signed_at:row.signed_at,starts_on:row.starts_on,ends_on:row.ends_on,signer_name:row.signer_name,html:finalizedHtml(row)}});
   });
   app.post("/api/work/live/contract/sign", async c => {
     const u=c.get("user");if(!u||u.role!=="influencer")return c.json({error:"호스트 계정으로 로그인해 주세요."},403);
@@ -137,11 +167,13 @@ export function registerLiveContracts(app: App, db: DB) {
     }
     db.prepare("DELETE FROM live_contract_sign_failures WHERE user_id=?").run(u.id);
     const now=Date.now(), dates=contractDates(now);
+    const signedHtml=signedCopy(row.document_html,now,snapshot.legal_name,dates.startsOn,dates.endsOn,row.document_hash);
+    const signedHash=hash(signedHtml);
     const changed=db.transaction(()=>{
-      const result=db.prepare(`UPDATE live_host_contracts SET status='signed',signed_at=?,starts_on=?,ends_on=?,signer_name=?,signer_ip_hash=?,signer_user_agent=?
+      const result=db.prepare(`UPDATE live_host_contracts SET status='signed',signed_at=?,starts_on=?,ends_on=?,signer_name=?,signer_ip_hash=?,signer_user_agent=?,signed_html=?,signed_hash=?
         WHERE applicant_id=? AND signed_at=0`).run(now,dates.startsOn,dates.endsOn,snapshot.legal_name,
           hash((c.req.header("CF-Connecting-IP")||c.req.header("X-Forwarded-For")||"").slice(0,100)),
-          (c.req.header("User-Agent")||"").slice(0,300),row.applicant_id);
+          (c.req.header("User-Agent")||"").slice(0,300),signedHtml,signedHash,row.applicant_id);
       if(result.changes)db.prepare("INSERT INTO admin_audit(actor_id,target_user_id,action,note,created_at) VALUES(? ,?,'live_contract_signed',?,?)")
         .run(u.id,u.id,JSON.stringify({applicant_id:row.applicant_id,document_hash:row.document_hash,...dates}),now);
       return result.changes;
