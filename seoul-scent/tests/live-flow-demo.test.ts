@@ -32,6 +32,8 @@ test("live contract and catalog demo stays admin-only and hides supplier pricing
     assert.match(contractHtml, /제품별 변상 기준액/);
     assert.match(contractHtml, /김은총/);
     assert.match(contractHtml, /경기도 화성시 병점구 효행로 1068/);
+    assert.match(contractHtml, /주소\(우편번호 포함\)/);
+    assert.match(contractHtml, /샘플 수령지\(다른 경우\)/);
     const catalog = await get("/admin/live/flow-demo/catalog.js", admin);
     assert.equal(catalog.status, 200);
     const body = await catalog.text();
