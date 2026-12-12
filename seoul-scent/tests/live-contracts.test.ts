@@ -46,6 +46,8 @@ test("admin schedules only completed host contracts and host signs own document"
     assert.match(emailPreviewData.body,/within 3 days/);
     assert.match(emailPreviewData.body,/지원해 주셔서 진심으로 감사합니다/);
     assert.match(emailPreviewData.body,/working together and achieving great results/);
+    assert.match(emailPreviewData.body,/What happens next/);
+    assert.match(emailPreviewData.body,/Once you receive the samples, go live on the agreed dates and fixed time slots/);
     assert.equal((await request("/api/work/admin/live/contracts/refresh-pending-email","POST",admin,{confirm:true,expected_ids:[id]})).status,200);
     const queuedMail=db.prepare("SELECT body,next_attempt,status FROM broadcast_email_outbox LIMIT 1").get() as any;
     assert.match(queuedMail.body,/3일 이내/);
