@@ -5,6 +5,7 @@ import { registerLiveDesk } from "./live-desk.js";
 import { registerLiveCatalog } from "./live-catalog.js";
 import { registerLiveCommerce } from "./live-commerce.js";
 import { registerLiveFlowDemo } from "./live-flow-demo.js";
+import { registerLiveContracts } from "./live-contracts.js";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { getCookie, setCookie, deleteCookie } from "hono/cookie";
@@ -637,6 +638,7 @@ export function createApp(
   registerLiveCatalog(app, db);
   registerLiveCommerce(app, db);
   registerLiveFlowDemo(app);
+  registerLiveContracts(app, db);
   app.onError((error, c) => {
     console.error("Request failed:", error.message);
     return c.json({ error: "요청을 처리하지 못했습니다." }, 500);

@@ -2,6 +2,7 @@ import { initializeWorkflow } from "./workflow-db.js";
 import { initializeLiveDesk } from "./live-desk.js";
 import { initializeLiveCatalog } from "./live-catalog.js";
 import { initializeLiveCommerce } from "./live-commerce.js";
+import { initializeLiveContracts } from "./live-contracts.js";
 import Database from "better-sqlite3";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
@@ -74,5 +75,6 @@ export function openDb(path: string) {
   initializeLiveDesk(db);
   initializeLiveCatalog(db);
   initializeLiveCommerce(db);
+  initializeLiveContracts(db);
   return db;
 }
