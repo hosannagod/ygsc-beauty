@@ -46,7 +46,10 @@ function emailHtml(text: string, primary?: { url: string; label: string }, liveH
       return `<!doctype html><html><body><div style="font-family:Arial,sans-serif;line-height:1.6;color:#1f312b">${render(korean)}${action("선별자 정보 입력하기 / Complete host details")}<hr style="border:0;border-top:1px solid #d9e2d9;margin:28px 0">${render(english)}${action("Complete host details / 선별자 정보 입력하기")}</div></body></html>`;
     }
   }
-  const hero = heroUrl ? `<img src="${escapeHtml(heroUrl)}" alt="Seoul Scent K-beauty campaigns" width="640" style="display:block;width:100%;max-width:640px;height:auto;border-radius:12px;margin:0 0 24px">` : "";
+  const heroAlt = heroUrl?.includes("/live-host-process-en.png")
+    ? "From contract signing to your first live broadcast: six-step process"
+    : "Seoul Scent K-beauty campaigns";
+  const hero = heroUrl ? `<a href="${escapeHtml(heroUrl)}" style="display:block;margin:0 0 24px"><img src="${escapeHtml(heroUrl)}" alt="${heroAlt}" width="640" style="display:block;width:100%;max-width:640px;height:auto;border-radius:12px"></a>` : "";
   return `<!doctype html><html><body><div style="font-family:Arial,sans-serif;line-height:1.6;color:#1f312b">${hero}${render(message)}${button}${footer < 0 ? "" : render(visibleText.slice(footer))}</div></body></html>`;
 }
 
@@ -353,7 +356,9 @@ export async function deliverEmail(row: any, env: Env, request: Fetch = fetch) {
         ...(config.replyTo ? { replyTo: { email: config.replyTo } } : {}),
         subject: row.subject,
         textContent: text,
-        htmlContent: emailHtml(text, primary, row.live === true, String(row.event_key).startsWith("new-campaigns-2026-12:") ? "https://raw.githubusercontent.com/hosannagod/ygsc-beauty/97be428f2c8cb43a0d69cbe91200e71519740dd3/seoul-scent/public/assets/seoul-scent-new-campaigns-dec-2026.jpg" : undefined),
+        htmlContent: emailHtml(text, primary, row.live === true,
+          String(row.event_key).startsWith("live-host-contract:") ? `${config.origin}/assets/live-host-process-en.png` :
+          String(row.event_key).startsWith("new-campaigns-2026-12:") ? "https://raw.githubusercontent.com/hosannagod/ygsc-beauty/97be428f2c8cb43a0d69cbe91200e71519740dd3/seoul-scent/public/assets/seoul-scent-new-campaigns-dec-2026.jpg" : undefined),
       }),
     }),
   );

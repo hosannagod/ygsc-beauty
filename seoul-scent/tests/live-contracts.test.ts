@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { openDb, hashPassword } from "../src/seoul/db.js";
 import { createApp } from "../src/seoul/app.js";
 import { contractDates } from "../src/seoul/live-contracts.js";
+import { deliverEmail } from "../src/seoul/email.js";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -48,11 +49,17 @@ test("admin schedules only completed host contracts and host signs own document"
     assert.match(emailPreviewData.body,/working together and achieving great results/);
     assert.match(emailPreviewData.body,/What happens next/);
     assert.match(emailPreviewData.body,/Once you receive the samples, go live on the agreed dates and fixed time slots/);
+    assert.match(emailPreviewData.body,/assets\/live-host-process-en\.png/);
     assert.equal((await request("/api/work/admin/live/contracts/refresh-pending-email","POST",admin,{confirm:true,expected_ids:[id]})).status,200);
     const queuedMail=db.prepare("SELECT body,next_attempt,status FROM broadcast_email_outbox LIMIT 1").get() as any;
     assert.match(queuedMail.body,/3일 이내/);
     assert.equal(queuedMail.next_attempt,when);
     assert.equal(queuedMail.status,"pending");
+    let delivered: any;
+    await deliverEmail({...queuedMail,recipient:"host@example.com",subject:"Host contract",event_key:`live-host-contract:${id}`,broadcast:true},process.env,
+      async (_url,init)=>{delivered=JSON.parse(String(init?.body));return new Response(JSON.stringify({messageId:"test"}),{status:201,headers:{"Content-Type":"application/json"}})});
+    assert.match(delivered.htmlContent,/<img[^>]+live-host-process-en\.png/);
+    assert.match(delivered.textContent,/View the full process image/);
     assert.equal((await request("/api/work/admin/live/contracts/schedule","POST",admin,{scheduled_at:when,payout_day:0,confirm:true,terms_approved:true,expected_ids:[id]})).status,409);
     const hostPage=await request("/api/work/live/contract","GET",host);
     assert.equal(hostPage.status,200);
