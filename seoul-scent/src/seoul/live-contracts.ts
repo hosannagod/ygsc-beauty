@@ -10,6 +10,7 @@ type DB = ReturnType<typeof openDb>;
 type App = Hono<{ Variables: { user: User | null } }>;
 const version = "live-host-2026-12-v1";
 const sealReady = () => existsSync(join(process.cwd(), "documents", "company-seal.png"));
+const sealHash = () => sealReady() ? createHash("sha256").update(readFileSync(join(process.cwd(), "documents", "company-seal.png"))).digest("hex") : "";
 const hash = (value: string) => createHash("sha256").update(value).digest("hex");
 const esc = (value: unknown) => String(value ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 const kstDay = (at: number) => new Date(at + 9 * 3600_000).toISOString().slice(0, 10);
@@ -32,11 +33,11 @@ function contractBody(s: any) {
   <h2>계약 당사자 / Parties</h2><dl><dt>운영사</dt><dd>위세임(WESAME) · SEOUL SCENT<br>대표자 김은총 · 사업자등록번호 292-24-00401<br>경기도 화성시 병점구 효행로 1068, 6층 J213호(병점동, 리더스프라자)</dd><dt>호스트</dt><dd>${esc(s.legal_name)} · ${esc(s.email)}<br>${esc(s.shipping_phone)}<br>주소: ${esc(address)}</dd></dl>
   <h2>방송 조건 / Broadcast schedule</h2><p>합의한 고정 시간대에 주 3회 이상, 회당 최소 3시간 방송합니다. 호스트 방송 채널은 ${esc(s.platform_account)}이며 고정 가능 시간은 ${esc(s.fixed_schedule)}입니다. 일정 변경은 사전 협의합니다.</p><p class="en">At least three sessions per week, three hours each, at mutually agreed fixed times.</p>
   <h2>제품과 샘플 / Products and samples</h2><p>초기 제품 20개를 신청하고, 운영사가 공급 가능 여부를 확인해 출고 목록을 확정합니다. 제품별 수량과 반환이 불가능할 때 적용할 기준액은 출고 전 별첨으로 합의합니다. 샘플의 제3자 판매·양도는 금지합니다.</p><p class="en">The Host requests 20 products. The confirmed list, quantities and item-specific replacement values must be agreed in an annex before shipment. Samples may not be resold or transferred.</p>
-  <h2>수익 배분 / Commission</h2><p><b>고정급은 없습니다.</b> 호스트 전용 링크를 통한 제품 판매가 기준 수익 배분율은 15%부터 시작하며, 성과와 상호 합의에 따라 최대 30%까지 조정할 수 있습니다. 취소·환불된 거래와 배송비는 수수료 산정에서 제외합니다. 확정 매출은 익월 ${Number(s.payout_day)}일에 정산합니다. 세금 및 원천징수는 관계 법령에 따릅니다.</p><p class="en">There is no fixed salary. Commission starts at 15% of the product selling price through the Host's dedicated link and may rise to 30% by mutual agreement. Cancellations, refunds and shipping charges are excluded. Confirmed sales are settled on day ${Number(s.payout_day)} of the following month, subject to applicable taxes.</p>
+  <h2>수익 배분 / Commission</h2><p><b>고정급은 없습니다.</b> 호스트 전용 링크를 통한 제품 판매가 기준 수익 배분율은 15%부터 시작하며, 성과와 상호 합의에 따라 최대 30%까지 조정할 수 있습니다. 취소·환불된 거래와 배송비는 수수료 산정에서 제외합니다. 확정 매출은 익월 ${Number(s.payout_day)===0?"말일":`${Number(s.payout_day)}일`}에 정산합니다. 세금 및 원천징수는 관계 법령에 따릅니다.</p><p class="en">There is no fixed salary. Commission starts at 15% of the product selling price through the Host's dedicated link and may rise to 30% by mutual agreement. Cancellations, refunds and shipping charges are excluded. Confirmed sales are settled on ${Number(s.payout_day)===0?"the last day":"day "+Number(s.payout_day)} of the following month, subject to applicable taxes.</p>
   <h2>방송 미이행과 샘플 반환 / Failure to broadcast</h2><p>정당한 사유 없이 합의한 방송을 시작하지 않거나 중단하면 운영사는 사유를 통지하고 시정을 요청합니다. 시정되지 않으면 반환 가능한 샘플을 요청일로부터 14일 이내 반송합니다. 반환할 수 없는 제품은 출고 전 합의한 별첨의 제품별 변상 기준액으로 정산합니다. 배송 지연·제품 하자·운영사 사유 및 불가항력은 호스트 미이행으로 보지 않습니다.</p><p class="en">If the Host fails to broadcast without good reason, the Company gives notice and an opportunity to remedy. Returnable samples must be sent back within 14 days of request. Unreturnable items are settled at values agreed before shipment. Company delays, product defects and force majeure are excluded.</p>
   <h2>콘텐츠와 배송 / Content and fulfilment</h2><p>호스트는 사실에 맞는 제품 정보와 필요한 광고 표시를 사용합니다. 구매자는 호스트 전용 링크로 주문하며, 운영사는 주문을 취합하고 브랜드사가 구매자에게 직접 배송합니다. 콘텐츠의 2차 이용은 별도 서면 합의가 필요합니다.</p><p class="en">The Host uses accurate claims and required ad disclosures. Orders are collected centrally and fulfilled directly by brands. Reuse of the Host's content requires separate written agreement.</p>
   <h2>해지와 개인정보 / Termination and privacy</h2><p>중대한 위반 시 서면 통지와 합리적인 시정 기회를 거쳐 해지할 수 있습니다. 개인정보는 계약·배송·정산 목적에 필요한 범위에서만 처리합니다.</p><p class="en">Material breach may lead to termination after written notice and a reasonable cure period. Personal data is used only for this agreement, shipment and settlement.</p>
-  <h2>서명 / Signature</h2><dl><dt>운영사</dt><dd>위세임 · 대표 김은총<br>${sealReady()?'<img src="/live/contract/company-seal" alt="위세임 인장" width="110" height="80">':'인장 원본 등록 후 계약 문서에 표시'}</dd><dt>호스트</dt><dd>본인 로그인과 비밀번호 재확인 후 서명</dd></dl><p class="muted small">계약 버전 ${version} · 서명 시각과 문서 해시는 별도로 보관됩니다.</p></article>`;
+  <h2>서명 / Signature</h2><dl><dt>운영사</dt><dd>위세임 · 대표 김은총<br>${sealReady()?`<span class="company-seal"><img src="/live/contract/company-seal" alt="위세임 인장" data-seal-sha256="${sealHash()}"></span>`:'인장 등록 전'}</dd><dt>호스트</dt><dd>본인 로그인과 비밀번호 재확인 후 서명</dd></dl><p class="muted small">계약 버전 ${version} · 서명 시각과 문서 해시는 별도로 보관됩니다.</p></article>`;
 }
 function signedCopy(unsignedHtml: string, signedAt: number, name: string, startsOn: string, endsOn: string, documentHash: string) {
   const period = '계약 기간: <b>호스트가 서명한 날부터 3개월 (서명 후 날짜 자동 확정)</b>';
@@ -82,7 +83,7 @@ export function registerLiveContracts(app: App, db: DB) {
   const finalizedHtml = (row: any) => row.signed_at
     ? row.signed_html || signedCopy(row.document_html,row.signed_at,row.signer_name,row.starts_on,row.ends_on,row.document_hash)
     : row.document_html;
-  app.get("/admin/live/contracts", c => admin(c) ? c.html(layout("호스트 계약 관리", `<div class="heading"><div><div class="eyebrow">SEOUL SCENT · LIVE DESK</div><h1>호스트 계약 관리</h1><p>정보 입력 완료 호스트의 발송·서명·계약 기간을 한곳에서 확인합니다.</p></div><a href="/admin/live">지원자 관리 ↗</a></div><div id="contracts-root">불러오는 중…</div>`, "live-contracts-admin.js")) : forbidden(c));
+  app.get("/admin/live/contracts", c => admin(c) ? c.html(layout("호스트 계약 관리", `<div class="heading"><div><div class="eyebrow">SEOUL SCENT · LIVE DESK</div><h1>호스트 계약 관리</h1><p>정보 입력 완료 호스트의 발송·서명·계약 기간을 한곳에서 확인합니다.</p></div><div><a href="/admin/live">지원자 관리 ↗</a> · <a href="/admin/live/sample-requests">샘플 신청 보기 ↗</a></div></div><div id="contracts-root">불러오는 중…</div>`, "live-contracts-admin.js")) : forbidden(c));
   app.get("/api/work/admin/live/contracts", c => admin(c) ? c.json({hosts:list(),email_configured:emailConfig().configured,seal_ready:sealReady()}) : forbidden(c));
   app.get("/admin/live/contracts/:id/document", c => {
     if(!admin(c))return forbidden(c);
@@ -94,8 +95,8 @@ export function registerLiveContracts(app: App, db: DB) {
     if (!admin(c)) return forbidden(c);
     const body=await c.req.json().catch(()=>null);
     const schedule=Number(body?.scheduled_at), day=Number(body?.payout_day), expected=body?.expected_ids;
-    if (!Number.isSafeInteger(schedule)||schedule<Date.now()+5*60_000||schedule>Date.now()+30*86400_000||!Number.isInteger(day)||day<1||day>28)
-      return c.json({error:"발송 시간과 익월 정산일(1~28일)을 확인해 주세요."},400);
+    if (!Number.isSafeInteger(schedule)||schedule<Date.now()+5*60_000||schedule>Date.now()+30*86400_000||!Number.isInteger(day)||(day!==0&&(day<1||day>28)))
+      return c.json({error:"발송 시간과 익월 정산일(말일 또는 1~28일)을 확인해 주세요."},400);
     const config=emailConfig();if(!config.configured)return c.json({error:"메일 발송 설정이 필요합니다."},503);
     if(body?.confirm===true && process.env.NODE_ENV==="production" && !sealReady())return c.json({error:"원본 회사 인장 파일을 등록한 뒤 계약서를 발송할 수 있습니다."},409);
     if(body?.confirm===true && body?.terms_approved!==true)return c.json({error:"계약서 전문과 발송 대상을 확인해 주세요."},400);
@@ -115,7 +116,7 @@ export function registerLiveContracts(app: App, db: DB) {
         const documentHash=hash(documentHtml);
         const link=`${config.origin}/live/contract`;
         const subject="[SEOUL SCENT] 3개월 라이브커머스 호스트 계약서 확인 및 서명";
-        const body=`${h.legal_name}님, 안녕하세요. SEOUL SCENT입니다.\n\n호스트 계약서를 준비했습니다. 회원 계정으로 로그인해 계약 조건, 주소, 방송 시간, 수익 배분을 확인하고 서명해 주세요. 계약 기간은 서명한 날부터 3개월입니다.\n\n계약서 확인·서명: ${link}\n\nHello ${h.legal_name},\nYour 3-month live commerce host agreement is ready. Sign in to review and sign it. The term starts on the day you sign.\n${link}\n\nSEOUL SCENT · hosannagod@gmail.com`;
+        const body=`${h.legal_name}님, 안녕하세요. SEOUL SCENT입니다.\n\n호스트 계약서를 준비했습니다. 회원 계정으로 로그인해 계약 조건, 주소, 방송 시간, 수익 배분을 확인하고 서명해 주세요. 계약 기간은 서명한 날부터 3개월이며 확정 매출 수수료는 익월 말일 정산합니다.\n\n서명 후 화면에서 사진과 가격을 확인하고 첫 방송용 제품 20개를 선택해 주세요. 신청 목록을 확인한 뒤 공급사에 샘플 출고를 요청하겠습니다.\n\n계약서 확인·서명: ${link}\n\nHello ${h.legal_name},\nYour 3-month live commerce host agreement is ready. Sign in to review and sign it. The term starts on the day you sign. Confirmed sales commissions are settled on the last day of the following month. After signing, choose 20 products for your first broadcasts; we will arrange samples with suppliers after reviewing your selection.\n${link}\n\nSEOUL SCENT · hosannagod@gmail.com`;
         const result=db.prepare("INSERT INTO broadcast_email_outbox(user_id,event_key,recipient,subject,body,next_attempt,created_at) VALUES(?,?,?,?,?,?,?)")
           .run(h.user_id,`live-host-contract:${h.id}`,h.email,subject,body,schedule,now);
         db.prepare(`INSERT INTO live_host_contracts(applicant_id,user_id,snapshot_json,document_html,document_hash,terms_version,payout_day,scheduled_at,email_id,created_at)
