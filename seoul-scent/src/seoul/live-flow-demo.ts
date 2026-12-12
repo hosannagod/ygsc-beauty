@@ -7,6 +7,7 @@ type App = Hono<{ Variables: { user: User | null } }>;
 const root = join(process.cwd(), "documents", "live-flow-demo");
 const types: Record<string, string> = {
   "index.html": "text/html; charset=utf-8",
+  "contract.html": "text/html; charset=utf-8",
   "style.css": "text/css; charset=utf-8",
   "app.js": "text/javascript; charset=utf-8",
   "catalog.js": "text/javascript; charset=utf-8",
@@ -27,7 +28,7 @@ export function registerLiveFlowDemo(app: App) {
       c.header("Content-Type", type);
       c.header("X-Robots-Tag", "noindex, nofollow");
       c.header("Cache-Control", "private, no-store");
-      if (name === "index.html")
+      if (name === "index.html" || name === "contract.html")
         c.header("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'none'");
       return c.body(file);
     } catch {
