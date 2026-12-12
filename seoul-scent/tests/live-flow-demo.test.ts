@@ -28,7 +28,10 @@ test("live contract and catalog demo stays admin-only and hides supplier pricing
     assert.match(page.headers.get("content-security-policy") || "", /base-uri 'self'/);
     const contract = await get("/admin/live/flow-demo/contract.html", admin);
     assert.equal(contract.status, 200);
-    assert.match(await contract.text(), /제품별 변상 기준액/);
+    const contractHtml = await contract.text();
+    assert.match(contractHtml, /제품별 변상 기준액/);
+    assert.match(contractHtml, /김은총/);
+    assert.match(contractHtml, /경기도 화성시 병점구 효행로 1068/);
     const catalog = await get("/admin/live/flow-demo/catalog.js", admin);
     assert.equal(catalog.status, 200);
     const body = await catalog.text();
@@ -37,6 +40,8 @@ test("live contract and catalog demo stays admin-only and hides supplier pricing
     const products = JSON.parse(body.replace(/^window\.__LIVE_FLOW_PRODUCTS__=/, "").replace(/;$/, "")) as { image: string }[];
     assert.equal(products.length, 33);
     assert.equal(new Set(products.map((product) => product.image)).size, 33);
+    const script = await get("/admin/live/flow-demo/app.js", admin);
+    assert.match(await script.text(), /signature-name/);
     assert.equal((await get("/admin/live/flow-demo/assets/not-a-product.png", admin)).status, 404);
   } finally {
     db.close();
