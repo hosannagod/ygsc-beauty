@@ -60,6 +60,8 @@ test("admin schedules only completed host contracts and host signs own document"
       async (_url,init)=>{delivered=JSON.parse(String(init?.body));return new Response(JSON.stringify({messageId:"test"}),{status:201,headers:{"Content-Type":"application/json"}})});
     assert.match(delivered.htmlContent,/<img[^>]+live-host-process-en\.png/);
     assert.doesNotMatch(delivered.htmlContent,/<a[^>]+live-host-process-en\.png/);
+    assert.ok(delivered.htmlContent.indexOf("4. 샘플을 받은 뒤") < delivered.htmlContent.indexOf("<img"));
+    assert.ok(delivered.htmlContent.indexOf("<img") < delivered.htmlContent.indexOf("계약서 확인·서명:"));
     assert.doesNotMatch(delivered.textContent,/live-host-process-en\.png/);
     assert.equal((await request("/api/work/admin/live/contracts/schedule","POST",admin,{scheduled_at:when,payout_day:0,confirm:true,terms_approved:true,expected_ids:[id]})).status,409);
     const hostPage=await request("/api/work/live/contract","GET",host);

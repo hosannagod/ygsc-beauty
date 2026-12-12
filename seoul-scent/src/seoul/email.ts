@@ -54,7 +54,11 @@ function emailHtml(text: string, primary?: { url: string; label: string }, liveH
   const hero = heroUrl ? hostProcessImage
     ? `<div style="margin:0 0 24px">${heroImage}</div>`
     : `<a href="${escapeHtml(heroUrl)}" style="display:block;margin:0 0 24px">${heroImage}</a>` : "";
-  return `<!doctype html><html><body><div style="font-family:Arial,sans-serif;line-height:1.6;color:#1f312b">${hero}${render(message)}${button}${footer < 0 ? "" : render(visibleText.slice(footer))}</div></body></html>`;
+  const beforeContractLink = hostProcessImage ? message.indexOf("\n\n계약서 확인·서명:") : -1;
+  const content = beforeContractLink >= 0
+    ? `${render(message.slice(0, beforeContractLink))}${hero}${render(message.slice(beforeContractLink))}`
+    : `${hero}${render(message)}`;
+  return `<!doctype html><html><body><div style="font-family:Arial,sans-serif;line-height:1.6;color:#1f312b">${content}${button}${footer < 0 ? "" : render(visibleText.slice(footer))}</div></body></html>`;
 }
 
 export function emailConfig(env: Env = process.env) {
