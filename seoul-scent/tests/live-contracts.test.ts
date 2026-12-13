@@ -25,6 +25,7 @@ test("admin schedules only completed host contracts and host signs own document"
     const request=(path:string,method:string,cookie:string,data?:unknown)=>app.request(path,{method,headers:{Cookie:cookie,...(data?{"Content-Type":"application/json"}:{})},body:data?JSON.stringify(data):undefined});
     assert.equal((await request("/admin/live/contracts","GET",brand)).status,403);
     assert.equal((await request("/api/work/admin/live/contracts","GET",host)).status,403);
+    assert.equal((await request("/api/work/admin/live/contracts/send-test-email","POST",host,{})).status,403);
     const now=Date.now();
     db.prepare(`INSERT INTO live_host_applicants(email,name,phone,source,status,legal_name,shipping_phone,postal_code,shipping_address,address_detail,platform_account,fixed_schedule,created_at,updated_at)
       VALUES(?,?,?,'web','info_submitted',?,?,?,?,?,?,?,?,?)`).run("host@example.com","Host","01012345678","Host Legal","01012345678","12345","서울시 강남구 테스트로 1","101호","TikTok @host","월/수/금 20:00",now,now);

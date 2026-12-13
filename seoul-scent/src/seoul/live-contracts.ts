@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { openDb, User } from "./db.js";
 import { verifyPassword } from "./db.js";
-import { emailConfig } from "./email.js";
+import { deliverEmail, emailConfig } from "./email.js";
 
 type DB = ReturnType<typeof openDb>;
 type App = Hono<{ Variables: { user: User | null } }>;
@@ -94,6 +94,25 @@ export function registerLiveContracts(app: App, db: DB) {
     : row.document_html;
   app.get("/admin/live/contracts", c => admin(c) ? c.html(layout("호스트 계약 관리", `<div class="heading"><div><div class="eyebrow">SEOUL SCENT · LIVE DESK</div><h1>호스트 계약 관리</h1><p>정보 입력 완료 호스트의 발송·서명·계약 기간을 한곳에서 확인합니다.</p></div><div><a href="/admin/live">지원자 관리 ↗</a> · <a href="/admin/live/sample-requests">샘플 신청 보기 ↗</a></div></div><div id="contracts-root">불러오는 중…</div>`, "live-contracts-admin.js")) : forbidden(c));
   app.get("/api/work/admin/live/contracts", c => admin(c) ? c.json({hosts:list(),email_configured:emailConfig().configured,seal_ready:sealReady()}) : forbidden(c));
+  app.post("/api/work/admin/live/contracts/send-test-email", async c => {
+    const user = c.get("user");
+    if (!user || user.role!=="admin" || user.id!==1 || user.email.toLowerCase()!=="hosannagod@gmail.com") return forbidden(c);
+    const config = emailConfig();
+    if (!config.configured) return c.json({error:"메일 발송 설정을 확인해 주세요."},503);
+    const recent = db.prepare("SELECT 1 FROM admin_audit WHERE action='live_contract_test_email_sent' AND created_at>?").get(Date.now()-86400_000);
+    if (recent) return c.json({error:"테스트 메일은 24시간에 한 번만 발송할 수 있습니다."},409);
+    const message = contractEmail("테스트 호스트",config.origin,0);
+    const recipient = "hosannagod@gmail.com";
+    const body = `[테스트 메일] 실제 호스트 계약 대상에 추가되지 않았습니다. 이 주소의 관리자 계정에서는 계약서에 서명할 수 없습니다.\n\n[Test email] This preview does not create a host contract. The admin account at this address cannot sign the agreement.\n\n${message.body}`;
+    try {
+      const providerId = await deliverEmail({recipient,subject:`[TEST] ${message.subject}`,body,event_key:"live-host-contract:test",broadcast:true},process.env);
+      db.prepare("INSERT INTO admin_audit(actor_id,action,note,created_at) VALUES(?,'live_contract_test_email_sent',?,?)")
+        .run(user.id,JSON.stringify({recipient,provider_id:providerId}),Date.now());
+      return c.json({sent:true,recipient,provider_id:providerId});
+    } catch (error) {
+      return c.json({error:"테스트 메일 발송에 실패했습니다.",detail:error instanceof Error?error.message:"unknown"},502);
+    }
+  });
   app.post("/api/work/admin/live/contracts/refresh-pending-email", async c => {
     if (!admin(c)) return forbidden(c);
     const request = await c.req.json().catch(()=>null);
