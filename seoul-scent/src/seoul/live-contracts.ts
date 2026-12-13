@@ -16,11 +16,10 @@ const esc = (value: unknown) => String(value ?? "").replace(/[&<>"']/g, (c) => (
 const kstDay = (at: number) => new Date(at + 9 * 3600_000).toISOString().slice(0, 10);
 const contractEmail = (name: string, origin: string, payoutDay: number) => {
   const link = `${origin}/live/contract`;
-  const payoutKo = payoutDay === 0 ? "익월 말일" : `익월 ${payoutDay}일`;
-  const payoutEn = payoutDay === 0 ? "the last day of the following month" : `day ${payoutDay} of the following month`;
+  const payout = payoutDay === 0 ? "the last day of the following month" : `day ${payoutDay} of the following month`;
   return {
-    subject: "[SEOUL SCENT] 3개월 라이브커머스 호스트 계약서 확인 및 서명",
-    body: `${name}님, 안녕하세요. SEOUL SCENT입니다.\n\n라이브커머스 호스트에 지원해 주셔서 진심으로 감사합니다. 앞으로 함께 좋은 성과를 만들어 가길 기대합니다.\n\n3개월 라이브커머스 호스트 계약서를 준비했습니다. 아래 링크에서 회원 계정으로 로그인해 계약 조건, 주소, 방송 시간, 수익 배분을 확인해 주세요. 계약 기간은 서명한 날부터 3개월이며, 확정 매출 수수료는 ${payoutKo}에 정산합니다.\n\n메일을 받으신 날부터 3일 이내에 계약 내용을 확인하고 이 메일로 진행 여부를 회신해 주세요. 진행에 동의하시면 링크에서 계약서에 서명해 주시기 바랍니다.\n\n진행 순서\n1. 메일 수신 후 3일 이내에 진행 여부를 회신하고, 계약서를 확인·서명합니다.\n2. 사진과 제품 정보를 보며 첫 방송용 제품 20개를 선택하고 샘플 신청을 확정합니다. 신청 후 방송 가이드를 확인할 수 있습니다.\n3. 운영팀이 선택 목록을 확인해 공급사에 샘플 출고를 요청합니다.\n4. 샘플을 받은 뒤 방송 가이드에 따라 합의한 날짜와 고정 시간대에 라이브 방송을 진행합니다.\n\n계약서 확인·서명: ${link}\n\n문의 사항은 이 메일로 회신해 주세요.\n감사합니다.\nSEOUL SCENT 드림\n\n--- English ---\n\nHello ${name},\n\nThank you for applying to become a SEOUL SCENT live commerce host. We look forward to working together and achieving great results.\n\nYour 3-month live commerce host agreement is ready. Please sign in using the link below to review the contract terms, address, broadcast schedule and commission. The term starts on the day you sign, and confirmed sales commissions are settled on ${payoutEn}.\n\nPlease review the agreement and reply to this email within 3 days of receiving it to confirm whether you would like to proceed. If you agree, please sign the agreement at the link below.\n\nWhat happens next\n1. Reply within 3 days, then review and sign your agreement using the link below.\n2. Choose 20 products for your first broadcasts and confirm your sample request. The broadcast guide will be available after you submit your selection.\n3. Our team reviews your selection and asks the suppliers to ship your samples.\n4. Once you receive the samples, go live on the agreed dates and fixed time slots, following the broadcast guide.\n\nReview and sign: ${link}\n\nPlease reply to this email if you have any questions.\nBest regards,\nSEOUL SCENT\nhosannagod@gmail.com`
+    subject: "[SEOUL SCENT] Your live commerce host agreement and next steps",
+    body: `Hello ${name},\n\nThank you for applying to become a SEOUL SCENT live commerce host. We look forward to working together and achieving great results.\n\nYour 3-month host agreement is ready. Please sign in to review your details, broadcast schedule, and commission terms. The agreement begins on the day you sign. There is no fixed salary; commission starts at 15% of the selling price and may increase to 30% by mutual agreement. Confirmed commissions are settled on ${payout}.\n\nPlease review the agreement and reply to this email within 3 days of receiving it to let us know whether you would like to proceed. If you agree, please sign it using the link below.\n\nWhat happens next\n1. Review and sign your agreement using the link below.\n2. Choose 20 products for your first broadcasts and confirm your sample request. The broadcast guide will be available after you submit your selection.\n3. Our team reviews your selection and asks the suppliers to ship your samples.\n4. Once you receive the samples, go live on the agreed dates and fixed time slots, following the broadcast guide.\n\nReview and sign: ${link}\n\nPlease reply to this email if you have any questions.\nBest regards,\nSEOUL SCENT\nhosannagod@gmail.com`
   };
 };
 export function contractDates(signedAt: number) {
@@ -101,9 +100,9 @@ export function registerLiveContracts(app: App, db: DB) {
     if (!config.configured) return c.json({error:"메일 발송 설정을 확인해 주세요."},503);
     const recent = db.prepare("SELECT 1 FROM admin_audit WHERE action='live_contract_test_email_sent' AND created_at>?").get(Date.now()-86400_000);
     if (recent) return c.json({error:"테스트 메일은 24시간에 한 번만 발송할 수 있습니다."},409);
-    const message = contractEmail("테스트 호스트",config.origin,0);
+    const message = contractEmail("Test Host",config.origin,0);
     const recipient = "hosannagod@gmail.com";
-    const body = `[테스트 메일] 실제 호스트 계약 대상에 추가되지 않았습니다. 이 주소의 관리자 계정에서는 계약서에 서명할 수 없습니다.\n\n[Test email] This preview does not create a host contract. The admin account at this address cannot sign the agreement.\n\n${message.body}`;
+    const body = `[Test email] This preview does not create a host contract. The admin account at this address cannot sign the agreement.\n\n${message.body}`;
     try {
       const providerId = await deliverEmail({recipient,subject:`[TEST] ${message.subject}`,body,event_key:"live-host-contract:test",broadcast:true},process.env);
       db.prepare("INSERT INTO admin_audit(actor_id,action,note,created_at) VALUES(?,'live_contract_test_email_sent',?,?)")
