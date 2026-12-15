@@ -42,7 +42,7 @@ export function workspacePage(user: User, lang: Language = "ko") {
   return html`<!doctype html>
     <html lang="${lang}">
       <head>
-        <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg?v=1" />
+        <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg?v=1" /><link rel="icon" type="image/x-icon" href="/favicon.ico" />
         <meta charset="utf-8" />
         ${socialPreview(lang)}
         <meta name="viewport" content="width=device-width,initial-scale=1" />

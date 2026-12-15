@@ -19,7 +19,7 @@ const admin = (c: any) => c.get("user")?.role === "admin";
 const error = (c: any, message: string, status = 400) => c.json({ error: message }, status);
 
 function shell(title: string, mode: string, content: string) {
-  return `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${escape(title)} · Seoul Scent</title><link rel="stylesheet" href="/assets/live-desk.css"><link rel="stylesheet" href="/assets/live-catalog.css"><script src="/assets/live-desk.js" defer></script></head><body data-live-mode="${mode}">${content}</body></html>`;
+  return `<!doctype html><html lang="ko"><head><link rel="icon" type="image/svg+xml" href="/assets/favicon.svg?v=1"><link rel="icon" type="image/x-icon" href="/favicon.ico"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${escape(title)} · Seoul Scent</title><link rel="stylesheet" href="/assets/live-desk.css"><link rel="stylesheet" href="/assets/live-catalog.css"><script src="/assets/live-desk.js" defer></script></head><body data-live-mode="${mode}">${content}</body></html>`;
 }
 function publicHeader() {
   return `<header class="live-header"><a class="live-logo" href="/">SEOUL SCENT<small>CREATOR COMMERCE</small></a><span class="live-bilingual">KR · EN</span></header>`;

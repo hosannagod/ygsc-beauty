@@ -78,7 +78,7 @@ export function certificatePage(c: any) {
     day: "2-digit",
   }).format(new Date(c.issued_at));
   const activities = JSON.parse(c.activities) as any[];
-  return `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Seoul Scent · ${escape(c.name)} · 수료증</title><link rel="stylesheet" href="/assets/certificate.css"><script src="/assets/certificate.js" defer></script></head><body>
+  return `<!doctype html><html lang="ko"><head><link rel="icon" type="image/svg+xml" href="/assets/favicon.svg?v=1"><link rel="icon" type="image/x-icon" href="/favicon.ico"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Seoul Scent · ${escape(c.name)} · 수료증</title><link rel="stylesheet" href="/assets/certificate.css"><script src="/assets/certificate.js" defer></script></head><body>
     <nav class="actions"><div><strong>SEOUL SCENT</strong><span>수료증 미리보기 · Certificate preview</span></div><button id="certificate-print" type="button">PDF 저장 / 인쇄 · Save PDF / Print</button><a href="/profile">돌아가기</a></nav>
     <main class="certificate"><div class="certificate-inner">
       <header class="certificate-header"><div class="brand-mark">S<span>✦</span>S</div><p class="eyebrow">SEOUL SCENT <span>·</span> YGSC</p><p class="series">CREATOR PARTNERSHIPS</p><div class="rule"></div><p class="kind">CERTIFICATE OF COMPLETION</p><h1>수료증</h1><h2>Certificate of Completion</h2></header>

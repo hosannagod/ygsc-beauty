@@ -31,6 +31,7 @@ app.get(
     rewriteRequestPath: (path) => path.replace("/assets/", "/"),
   }),
 );
+app.get("/favicon.ico", serveStatic({ root: "./public" }));
 sweepDeadlines(db);
 const sweep = setInterval(() => {
   try {
