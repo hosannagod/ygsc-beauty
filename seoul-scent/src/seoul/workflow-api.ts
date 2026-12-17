@@ -1436,8 +1436,8 @@ export function registerWorkflow(
         const brand =
           u.role === "admin" || (u.role === "brand" && u.id === a.brand_id);
         const influencer = u.role === "influencer" && u.id === a.influencer_id;
-        const requireState = (states: string[]) => {
-          if (!states.includes(a.status) || a.campaign_status === "completed")
+        const requireState = (states: string[], allowCompletedCampaign = false) => {
+          if (!states.includes(a.status) || (!allowCompletedCampaign && a.campaign_status === "completed"))
             fail("현재 단계에서는 이 작업을 할 수 없습니다.", 409);
         };
         let status = a.status,
@@ -1554,18 +1554,13 @@ export function registerWorkflow(
           }
           case "draft": {
             if (!influencer) fail("접근 권한이 없습니다.", 403);
-            requireState(["shipping", "revision_requested"]);
+            requireState(["shipping", "revision_requested"], true);
             if (!a.review_required)
               fail("이 캠페인은 초안 검수를 진행하지 않습니다.", 409);
             if (b.public_confirmed !== true)
               fail(
                 "링크가 있는 모든 사용자에게 보기 권한을 허용했는지 확인해 주세요.",
               );
-            const due =
-              a.status === "revision_requested" && a.revision_due
-                ? a.revision_due
-                : a.draft_due;
-            if (Date.now() >= due) fail("초안 제출 마감이 지났습니다.", 409);
             link = externalLink(b.url, true);
             status = "draft_submitted";
             note = "초안 링크가 제출되었습니다.";
@@ -1576,11 +1571,11 @@ export function registerWorkflow(
           }
           case "revision": {
             if (!brand) fail("접근 권한이 없습니다.", 403);
-            requireState(["draft_submitted"]);
+            requireState(["draft_submitted"], true);
             note = text(b.feedback, "수정 요청 사유", 5, 3000);
             const due = deadline(b.revision_date);
-            if (due <= Date.now() || due > a.final_due)
-              fail("수정 마감일은 미래 날짜이며 최종 마감일 이하여야 합니다.");
+            if (due <= Date.now())
+              fail("수정 마감일은 미래 날짜여야 합니다.");
             db.prepare(
               "UPDATE applications SET feedback=?,revision_due=? WHERE id=?",
             ).run(note, due, a.id);
@@ -1589,12 +1584,7 @@ export function registerWorkflow(
           }
           case "approve":
             if (!brand) fail("접근 권한이 없습니다.", 403);
-            requireState(["draft_submitted"]);
-            if (Date.now() >= a.final_due)
-              fail(
-                "최종 마감일이 지났습니다. 기한을 연장한 뒤 승인해 주세요.",
-                409,
-              );
+            requireState(["draft_submitted"], true);
             status = "draft_approved";
             note = "초안 승인 완료. SNS 업로드 후 최종 URL을 제출해 주세요.";
             break;
@@ -1630,11 +1620,9 @@ export function registerWorkflow(
           }
           case "final":
             if (!influencer) fail("접근 권한이 없습니다.", 403);
-            requireState(a.review_required ? ["draft_approved", "final_submitted", "completed"] : ["selected", "shipping", "draft_submitted", "revision_requested", "draft_approved", "final_submitted", "completed"]);
+            requireState(a.review_required ? ["draft_approved", "final_submitted", "completed"] : ["selected", "shipping", "draft_submitted", "revision_requested", "draft_approved", "final_submitted", "completed"], true);
             if (a.status === "selected" && !a.participation_confirmed_at)
               fail("먼저 배송지와 캠페인 참여 의사를 확인해 주세요.", 409);
-            if (!a.final_url && Date.now() >= a.final_due)
-              fail("최종 제출 마감이 지났습니다.", 409);
             link = externalLink(b.url, false);
             if (a.final_url && !db.prepare("SELECT 1 FROM application_content_links WHERE application_id=?").get(a.id))
               db.prepare("INSERT INTO application_content_links(application_id,url,created_at,updated_at) VALUES(?,?,?,?)").run(a.id, a.final_url, Date.now(), Date.now());

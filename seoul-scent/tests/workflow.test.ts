@@ -2567,6 +2567,49 @@ test("admin can record a confirmed participant's late final links and complete w
   } finally { f.db.close(); }
 });
 
+test("creator can submit and update final links after the deadline and campaign completion", async () => {
+  const f = await fixture();
+  try {
+    const campaignId = await f.create({ review_required: false });
+    const applicationId = await f.apply(campaignId);
+    assert.equal((await f.action(applicationId, "select")).status, 200);
+    f.db.prepare("UPDATE campaigns SET final_due=?,status='completed' WHERE id=?")
+      .run(Date.now() - 86400_000, campaignId);
+    const first = "https://www.instagram.com/reel/late-first/";
+    assert.equal((await f.action(applicationId, "final", { url: first }, "influencer")).status, 200);
+    const detail = (await (await f.req("influencer", `/applications/${applicationId}`)).json()) as any;
+    const linkId = detail.application.content_links[0].id;
+    f.db.prepare("UPDATE applications SET status='completed' WHERE id=?").run(applicationId);
+    const revised = "https://www.instagram.com/reel/late-corrected/";
+    assert.equal((await f.action(applicationId, "final", { url: revised, link_id: linkId }, "influencer")).status, 200);
+    const updated = (await (await f.req("influencer", `/applications/${applicationId}`)).json()) as any;
+    assert.equal(updated.application.final_url, revised);
+    assert.equal(updated.application.status, "completed");
+  } finally {
+    f.db.close();
+  }
+});
+
+test("creator can finish draft review and submit a final link after both deadlines", async () => {
+  const f = await fixture();
+  try {
+    const campaignId = await f.create({ review_required: true });
+    const applicationId = await f.apply(campaignId);
+    assert.equal((await f.action(applicationId, "select")).status, 200);
+    assert.equal((await f.action(applicationId, "ship", { carrier: "CJ대한통운", tracking_number: "123456789" })).status, 200);
+    f.db.prepare("UPDATE campaigns SET draft_due=?,final_due=? WHERE id=?")
+      .run(Date.now() - 2 * 86400_000, Date.now() - 86400_000, campaignId);
+    assert.equal((await f.action(applicationId, "draft", { url: "https://example.com/draft", public_confirmed: true }, "influencer")).status, 200);
+    assert.equal((await f.action(applicationId, "approve")).status, 200);
+    assert.equal((await f.action(applicationId, "final", { url: "https://www.instagram.com/reel/reviewed-late/" }, "influencer")).status, 200);
+    const detail = (await (await f.req("influencer", `/applications/${applicationId}`)).json()) as any;
+    assert.equal(detail.application.status, "final_submitted");
+    assert.equal(detail.application.content_links.length, 1);
+  } finally {
+    f.db.close();
+  }
+});
+
 test("admin suspension revokes access and excludes a creator from future email while preserving history", async () => {
   const f = await fixture();
   try {

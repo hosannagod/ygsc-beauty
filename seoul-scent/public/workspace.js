@@ -1444,8 +1444,6 @@
         actions = `<p class="notice">${t("최종 콘텐츠를 제출하려면 먼저 위 배송 정보에서 참여 의사와 배송지를 확인해 주세요.")}</p>`;
       if (a.content_links?.length)
         actions += `<section class="content-links-editor"><h3>${t("제출한 콘텐츠 링크")}</h3>${a.content_links.map((item, index) => `<div class="content-link-item"><p>${index + 1}. ${link(item.url, t("게시물 열기"))}</p>${actionForm(a, "final", `<input type="hidden" name="link_id" value="${item.id}">${input("url", t("SNS 게시물 URL 수정"), "url", 'required placeholder="https://..."', item.url)}`, t("링크 수정 저장"))}</div>`).join("")}</section>`;
-      if (!a.final_url && Date.now() >= a.final_due && ["selected", "shipping", "draft_approved", "revision_requested"].includes(a.status))
-        actions = `<p class="notice">${t("최종 제출 기한이 지났습니다. 연장이 필요하면 운영사에 문의해 주세요.")}</p>`;
     } else {
       if (a.status === "applied")
         actions = `<div class="review-actions"><p class="note left">${t("캠페인 지원자 목록에서 선택한 뒤 최종 선정해 주세요.")}</p><a class="primary" href="/campaigns/${a.campaign_id}">${t("최종 선정하러 가기")}</a>${actionForm(a, "reject", textarea("note", t("반려 사유 (선택)"), 'maxlength="1000"'), t("지원 반려"), t("이 지원을 반려할까요?"))}</div>`;
@@ -1533,6 +1531,7 @@
             >최종 마감 <strong>${esc(a.final_date)}</strong></span
           >
         </div>
+        ${influencer && !a.campaign_deleted_at && a.final_due > 0 && Date.now() >= a.final_due && !["applied", "rejected", "no_show"].includes(a.status) ? `<p class="notice">${t("마감일 이후에도 초안과 최종 SNS 링크를 제출·수정할 수 있습니다. 초안 검수가 필요한 경우 승인 후 최종 링크를 제출해 주세요.")}</p>` : ""}
         ${a.status === "no_show" ? t('<div class="warning">노쇼 상태입니다. 지원 제한과 등급 페널티는 내 프로필에서 확인할 수 있습니다.</div>') : ""}
         ${influencer && hasCampaignGuide(a) ? campaignGuidePanel() : ""}
         <div class="detail-grid">
