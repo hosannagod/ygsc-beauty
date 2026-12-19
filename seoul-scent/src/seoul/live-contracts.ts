@@ -78,11 +78,12 @@ export function initializeLiveContracts(db: DB) {
 export function registerLiveContracts(app: App, db: DB) {
   const admin = (c: any) => c.get("user")?.role === "admin";
   const forbidden = (c: any) => c.get("user") ? c.json({error:"접근 권한이 없습니다."},403) : c.redirect("/login");
-  const list = () => db.prepare(`SELECT a.id,a.legal_name,a.email,a.postal_code,a.shipping_address,a.address_detail,a.fixed_schedule,
-      u.id AS user_id,u.suspended_at,
+  const list = () => db.prepare(`SELECT a.id,a.legal_name,a.email,a.postal_code,a.shipping_address,a.address_detail,a.fixed_schedule,a.platform,a.channel_url,
+      u.id AS user_id,u.suspended_at,p.social_url,
       ct.status AS contract_status,ct.scheduled_at,ct.signed_at,ct.starts_on,ct.ends_on,ct.payout_day,
       e.status AS mail_status,e.sent_at,e.last_error AS mail_error
     FROM live_host_applicants a LEFT JOIN users u ON lower(u.email)=lower(a.email) AND u.role='influencer'
+    LEFT JOIN influencer_profiles p ON p.user_id=u.id
     LEFT JOIN live_host_contracts ct ON ct.applicant_id=a.id LEFT JOIN broadcast_email_outbox e ON e.id=ct.email_id
     WHERE a.status='info_submitted' ORDER BY a.id`) .all() as any[];
   const own = (userId: number) => db.prepare(`SELECT ct.*,e.status AS mail_status FROM live_host_contracts ct

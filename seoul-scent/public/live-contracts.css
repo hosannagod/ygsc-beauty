@@ -2,3 +2,5 @@
 
 .signature-name{display:inline-block;font-size:22px;color:#173e2b;border-bottom:1px solid #315e44;padding:0 15px 2px 0}.company-seal{display:block;width:126px;height:94px;overflow:hidden;margin-top:6px}.company-seal img{display:block;width:210px;height:auto;max-width:none;position:relative;left:-42px;top:-8px}@media print{body{background:#fff}header,.heading{display:none}main{max-width:none;margin:0;padding:0}.contract{border:0;padding:0;margin:0}.contract h2{break-after:avoid}.contract p,.contract dl{break-inside:avoid}}
 .contract-filters{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}.contract-filters button{min-height:42px}.contract-filters button.active{background:var(--forest);border-color:var(--forest);color:#fff}#contract-empty{padding:18px 0}@media(max-width:700px){.contract-filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.contract-filters button{padding:9px 5px}}
+
+.host-social-link{display:inline-block;margin-top:5px;color:var(--forest);font-weight:800;text-underline-offset:3px}
