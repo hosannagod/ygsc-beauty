@@ -405,6 +405,9 @@
   }
   const kpi = (label, value) =>
     `<article class="kpi"><span>${label}</span><strong>${value}</strong></article>`;
+  function creatorAnnouncement() {
+    return `<section class="panel creator-announcement" lang="en"><p class="eyebrow">SEOUL SCENT · CREATOR NOTICE</p><h2>New Collaborations, Free Samples &amp; Live Commerce Opportunities ✨</h2><p>This is David Kim from Seoul Scent. Thank you for being part of our global creator community!</p><h3>💬 Join Our KakaoTalk Creator Group</h3><p>Get campaign updates, activity announcements, and support from our team.</p><p><a class="text-link" href="https://open.kakao.com/o/gKM5lLKi" target="_blank" rel="noopener noreferrer">Join the creator group ↗</a> · Entry code: <strong>1101</strong></p><p>Please use the same name you registered with on Seoul Scent.</p><h3>✨ Find Your Next Campaign</h3><p>Discover products you’d love to share with your audience. Check each campaign’s requirements and deadline, then apply through your account.</p><p><a class="primary" href="/campaigns">Explore campaigns →</a></p><h3>🎥 Become a Live Commerce Host</h3><p>Applications are open to <strong>verified Bronze-tier creators and above!</strong></p><p>Creators are already generating revenue through Seoul Scent, and we’re working with brands offering great products for your audience.</p><p>Selected hosts receive <strong>free product samples</strong> to prepare for their broadcasts, subject to the host agreement and broadcasting requirements.</p><p>Earn a <strong>15–30% sales revenue share</strong>, based on performance and agreement. This opportunity has <strong>no fixed salary</strong>.</p><p><a class="primary" href="/live/apply">Apply to become a host →</a></p><p>Not Bronze yet? <a class="text-link" href="/profile">Complete the verification steps in your account</a> before applying.</p><hr><p>Have a question? Email <a href="mailto:hosannagod@gmail.com">hosannagod@gmail.com</a> or contact KakaoTalk ID: <strong>Bangbae3dong</strong>.</p><p>We look forward to creating great results together!<br><strong>David Kim · Seoul Scent</strong></p></section>`;
+  }
   async function dashboard() {
     const me = await (await fetch("/api/me")).json(),
       { campaigns } = await api("/campaigns");
@@ -434,7 +437,7 @@
           ),
         ) +
         kpi(t("노쇼 이력"), profile.no_show_count);
-      main = html`${profile.blacklisted ? t('<div class="warning">누적 노쇼로 신규 캠페인 지원이 영구 제한되어 있습니다.</div>') : profile.blocked_until > Date.now() ? html`<div class="warning">${date(profile.blocked_until)}까지 신규 지원이 제한됩니다.</div>` : ""}${!profile.campaign_eligible ? t('<div class="notice">브론즈 홍보 인증을 완료하고 캠페인에 지원하세요. <a href="/profile">홍보 인증하기 →</a></div>') : ""}${!profile.complete ? t('<div class="notice">캠페인 지원 전에 SNS 계정과 팔로워 정보를 등록해 주세요. <a href="/profile">프로필 완성하기 →</a></div>') : ""}
+      main = `<section class="panel creator-notice-banner" lang="en"><strong>📌 Creator announcements</strong><p>Join our KakaoTalk group · Explore campaigns · Apply for live commerce from Bronze tier</p><a class="text-link" href="/announcements">Read the announcement →</a></section>` + html`${profile.blacklisted ? t('<div class="warning">누적 노쇼로 신규 캠페인 지원이 영구 제한되어 있습니다.</div>') : profile.blocked_until > Date.now() ? html`<div class="warning">${date(profile.blocked_until)}까지 신규 지원이 제한됩니다.</div>` : ""}${!profile.campaign_eligible ? t('<div class="notice">브론즈 홍보 인증을 완료하고 캠페인에 지원하세요. <a href="/profile">홍보 인증하기 →</a></div>') : ""}${!profile.complete ? t('<div class="notice">캠페인 지원 전에 SNS 계정과 팔로워 정보를 등록해 주세요. <a href="/profile">프로필 완성하기 →</a></div>') : ""}
         <div class="section-heading">
           <h2>내 캠페인</h2>
           <a href="/applications">전체 보기 →</a>
@@ -1910,6 +1913,7 @@
         await applicationDetail(path.split("/")[2]);
       else if (path === "/profile") await profile();
       else if (path === "/account") await account();
+      else if (path === "/announcements") root.innerHTML = creatorAnnouncement();
       else if (path === "/notifications") await notifications();
       else if (path === "/admin/address-test" && role === "admin") addressTest();
       else if (path === "/admin/users") await users();

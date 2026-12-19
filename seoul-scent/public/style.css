@@ -2023,3 +2023,5 @@ dialog.influencer-detail {
 .live-host-card .card-bottom{margin-top:auto}
 .live-host-gate-warning{margin:14px 0 0;padding:12px 14px;border:1px solid #e5d6a8;border-radius:9px;background:#fff8e7;color:#715827;font-size:13px;line-height:1.5;font-weight:700}
 .live-host-gate-warning a{color:#28543f;text-decoration:underline;text-underline-offset:3px}
+
+.creator-notice-banner{border:2px solid #315e44;background:#f0f6ec}.creator-announcement{max-width:850px;overflow-wrap:anywhere}.creator-announcement h3{margin-top:28px}.creator-announcement .primary{display:inline-block;max-width:100%;white-space:normal}

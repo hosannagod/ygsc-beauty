@@ -26,6 +26,7 @@ export function workspacePage(user: User, lang: Language = "ko") {
     ...(user.role === "influencer"
       ? [
           ["/applications", "◎", t("내 캠페인")],
+          ["/announcements", "◉", "Announcements / 공지사항"],
           ["/profile", "◇", t("내 프로필")],
         ]
       : []),

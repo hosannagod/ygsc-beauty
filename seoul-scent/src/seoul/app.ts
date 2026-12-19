@@ -224,6 +224,7 @@ export function createApp(
     "/profile",
     "/account",
     "/notifications",
+    "/announcements",
     "/admin/users",
     "/admin/settings",
     "/admin/address-test",
