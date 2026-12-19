@@ -2025,3 +2025,5 @@ dialog.influencer-detail {
 .live-host-gate-warning a{color:#28543f;text-decoration:underline;text-underline-offset:3px}
 
 .creator-notice-banner{border:2px solid #315e44;background:#f0f6ec}.creator-announcement{max-width:850px;overflow-wrap:anywhere}.creator-announcement h3{margin-top:28px}.creator-announcement .primary{display:inline-block;max-width:100%;white-space:normal}
+
+.creator-announcement .announcement-body{font-weight:400;line-height:1.85}.creator-announcement .announcement-body p{margin:0 0 22px;font-weight:400}.creator-announcement .announcement-body a,.creator-announcement .announcement-body strong,.creator-announcement .announcement-body b{font-weight:400}.creator-announcement h2{line-height:1.5}.creator-announcement .announcement-body h3{margin:32px 0 14px;font-weight:700}.creator-notice-banner p,.creator-notice-banner a{font-weight:400}#announcement-editor textarea{width:100%;max-width:100%}

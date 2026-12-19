@@ -405,8 +405,16 @@
   }
   const kpi = (label, value) =>
     `<article class="kpi"><span>${label}</span><strong>${value}</strong></article>`;
-  function creatorAnnouncement() {
-    return `<section class="panel creator-announcement" lang="en"><p class="eyebrow">SEOUL SCENT · CREATOR NOTICE</p><h2>New Collaborations, Free Samples &amp; Live Commerce Opportunities ✨</h2><p>This is David Kim from Seoul Scent. Thank you for being part of our global creator community!</p><h3>💬 Join Our KakaoTalk Creator Group</h3><p>Get campaign updates, activity announcements, and support from our team.</p><p><a class="text-link" href="https://open.kakao.com/o/gKM5lLKi" target="_blank" rel="noopener noreferrer">Join the creator group ↗</a> · Entry code: <strong>1101</strong></p><p>Please use the same name you registered with on Seoul Scent.</p><h3>✨ Find Your Next Campaign</h3><p>Discover products you’d love to share with your audience. Check each campaign’s requirements and deadline, then apply through your account.</p><p><a class="primary" href="/campaigns">Explore campaigns →</a></p><h3>🎥 Become a Live Commerce Host</h3><p>Applications are open to <strong>verified Bronze-tier creators and above!</strong></p><p>Creators are already generating revenue through Seoul Scent, and we’re working with brands offering great products for your audience.</p><p>Selected hosts receive <strong>free product samples</strong> to prepare for their broadcasts, subject to the host agreement and broadcasting requirements.</p><p>Earn a <strong>15–30% sales revenue share</strong>, based on performance and agreement. This opportunity has <strong>no fixed salary</strong>.</p><p><a class="primary" href="/live/apply">Apply to become a host →</a></p><p>Not Bronze yet? <a class="text-link" href="/profile">Complete the verification steps in your account</a> before applying.</p><hr><p>Have a question? Email <a href="mailto:hosannagod@gmail.com">hosannagod@gmail.com</a> or contact KakaoTalk ID: <strong>Bangbae3dong</strong>.</p><p>We look forward to creating great results together!<br><strong>David Kim · Seoul Scent</strong></p></section>`;
+  let announcementRows = [];
+  function announcementEditor(row = {}) {
+    return `<section class="panel" id="announcement-editor"><h2>${t(row.id ? "공지 수정" : "공지 작성")}</h2><form data-task="announcement-save" data-id="${row.id || ''}">${input("title", t("제목"), "text", 'required maxlength="180"', row.title_ko || row.title || '')}${textarea("body", t("내용"), 'required minlength="10" maxlength="12000" rows="16"', row.body_ko || row.body || '')}<p class="note left">${t("한국어로 작성하면 영어 화면에서 자동 번역됩니다. 영어 문구를 직접 입력할 수도 있습니다.")}</p><details><summary>${t("영어 문구 직접 입력 (선택)")}</summary>${input("title_en", t("영어 제목"), "text", 'maxlength="400"', row.title_en || '')}${textarea("body_en", t("영어 내용"), 'maxlength="20000" rows="12"', row.body_en || '')}</details>${submit(t(row.id ? "수정 저장" : "공지 게시"))}</form></section>`;
+  }
+  async function creatorAnnouncement() {
+    const { announcements } = await api(`/announcements?lang=${window.ScentI18n.lang}`);
+    announcementRows = announcements;
+    root.innerHTML = heading(t("공지사항"), t("캠페인과 크리에이터 활동 안내를 확인하세요.")) +
+      (role === 'admin' ? `<div class="button-row"><button class="primary" data-new-announcement>${t("공지 작성")}</button></div><div id="announcement-editor-container"></div>` : '') +
+      announcements.map(row => `<article class="panel creator-announcement"><h2>${esc(row.title)}</h2><p class="small muted">${datetime(row.created_at)}</p>${row.translation_unavailable ? `<p class="notice">${t("영어 번역을 불러오지 못한 내용은 원문으로 표시됩니다.")}</p>` : ''}<div class="announcement-body">${row.body.split(/\n\s*\n/).map(paragraph => /^(💬|✨|🎥)/u.test(paragraph) ? `<h3>${esc(paragraph)}</h3>` : `<p class="preline">${linkedText(paragraph)}</p>`).join('')}</div>${role === 'admin' ? `<button class="secondary" data-edit-announcement="${row.id}">${t("공지 수정")}</button>` : ''}</article>`).join('');
   }
   async function dashboard() {
     const me = await (await fetch("/api/me")).json(),
@@ -437,7 +445,7 @@
           ),
         ) +
         kpi(t("노쇼 이력"), profile.no_show_count);
-      main = `<section class="panel creator-notice-banner" lang="en"><strong>📌 Creator announcements</strong><p>Join our KakaoTalk group · Explore campaigns · Apply for live commerce from Bronze tier</p><a class="text-link" href="/announcements">Read the announcement →</a></section>` + html`${profile.blacklisted ? t('<div class="warning">누적 노쇼로 신규 캠페인 지원이 영구 제한되어 있습니다.</div>') : profile.blocked_until > Date.now() ? html`<div class="warning">${date(profile.blocked_until)}까지 신규 지원이 제한됩니다.</div>` : ""}${!profile.campaign_eligible ? t('<div class="notice">브론즈 홍보 인증을 완료하고 캠페인에 지원하세요. <a href="/profile">홍보 인증하기 →</a></div>') : ""}${!profile.complete ? t('<div class="notice">캠페인 지원 전에 SNS 계정과 팔로워 정보를 등록해 주세요. <a href="/profile">프로필 완성하기 →</a></div>') : ""}
+      main = `<section class="panel creator-notice-banner"><h2>${t("공지사항")}</h2><p>${t("오픈채팅방 입장, 캠페인 신청과 라이브커머스 호스트 모집 안내를 확인하세요.")}</p><a class="text-link" href="/announcements">${t("공지 확인하기 →")}</a></section>` + html`${profile.blacklisted ? t('<div class="warning">누적 노쇼로 신규 캠페인 지원이 영구 제한되어 있습니다.</div>') : profile.blocked_until > Date.now() ? html`<div class="warning">${date(profile.blocked_until)}까지 신규 지원이 제한됩니다.</div>` : ""}${!profile.campaign_eligible ? t('<div class="notice">브론즈 홍보 인증을 완료하고 캠페인에 지원하세요. <a href="/profile">홍보 인증하기 →</a></div>') : ""}${!profile.complete ? t('<div class="notice">캠페인 지원 전에 SNS 계정과 팔로워 정보를 등록해 주세요. <a href="/profile">프로필 완성하기 →</a></div>') : ""}
         <div class="section-heading">
           <h2>내 캠페인</h2>
           <a href="/applications">전체 보기 →</a>
@@ -1913,7 +1921,7 @@
         await applicationDetail(path.split("/")[2]);
       else if (path === "/profile") await profile();
       else if (path === "/account") await account();
-      else if (path === "/announcements") root.innerHTML = creatorAnnouncement();
+      else if (path === "/announcements") await creatorAnnouncement();
       else if (path === "/notifications") await notifications();
       else if (path === "/admin/address-test" && role === "admin") addressTest();
       else if (path === "/admin/users") await users();
@@ -2125,6 +2133,11 @@
         case "import-consent":
           await api(`/applications/${form.dataset.id}/consent`, "POST", data);
           break;
+        case "announcement-save":
+          await api(form.dataset.id ? `/admin/announcements/${form.dataset.id}` : '/admin/announcements', form.dataset.id ? 'PUT' : 'POST', data);
+          await creatorAnnouncement();
+          toast(t("공지가 저장되었습니다."));
+          break;
         case "campaign-capacity":
           await api(`/campaigns/${form.dataset.id}/capacity`, "PUT", data);
           break;
@@ -2191,6 +2204,12 @@
     const button = event.target.closest("button");
     if (!button) return;
     try {
+      if (button.hasAttribute('data-new-announcement') || button.dataset.editAnnouncement) {
+        const row = announcementRows.find(item => String(item.id) === button.dataset.editAnnouncement);
+        document.getElementById('announcement-editor-container').innerHTML = announcementEditor(row);
+        document.getElementById('announcement-editor').scrollIntoView({block:'start',behavior:'smooth'});
+        return;
+      }
       if ("addressSearch" in button.dataset) {
         await openAddressLookup(button);
         return;

@@ -842,5 +842,20 @@
   "캠페인 가이드를 불러오는 중입니다.": "Loading the campaign guide.",
   "캠페인 가이드를 불러오지 못했습니다. 다시 펼쳐 주세요.": "Could not load the campaign guide. Close and reopen this section to retry.",
   "캠페인 복제": "Duplicate campaign",
-  "내용과 이미지를 복사한 비공개 초안을 만들까요? 새 모집 일정과 정원을 확인한 뒤 게시해 주세요.": "Create a private draft with the same content and images? Review the new recruitment dates and capacity before publishing."
+  "내용과 이미지를 복사한 비공개 초안을 만들까요? 새 모집 일정과 정원을 확인한 뒤 게시해 주세요.": "Create a private draft with the same content and images? Review the new recruitment dates and capacity before publishing.",
+  "공지사항": "Announcements",
+  "공지 수정": "Edit announcement",
+  "공지 작성": "Write announcement",
+  "제목": "Title",
+  "내용": "Content",
+  "한국어로 작성하면 영어 화면에서 자동 번역됩니다. 영어 문구를 직접 입력할 수도 있습니다.": "Write in Korean for automatic translation in English mode. You can also provide an English version.",
+  "영어 문구 직접 입력 (선택)": "English version (optional)",
+  "영어 제목": "English title",
+  "영어 내용": "English content",
+  "수정 저장": "Save changes",
+  "공지 게시": "Publish announcement",
+  "캠페인과 크리에이터 활동 안내를 확인하세요.": "Read the latest campaign and creator updates.",
+  "오픈채팅방 입장, 캠페인 신청과 라이브커머스 호스트 모집 안내를 확인하세요.": "Find details about our creator chat, campaigns, and live commerce host opportunities.",
+  "공지 확인하기 →": "Read announcements →",
+  "공지가 저장되었습니다.": "Announcement saved."
 }

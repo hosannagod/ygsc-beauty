@@ -1,3 +1,4 @@
+import { registerAnnouncements } from "./announcements.js";
 import { language } from "./i18n.js";
 import { workspacePage } from "./workspace-view.js";
 import { registerWorkflow } from "./workflow-api.js";
@@ -107,6 +108,7 @@ export function createApp(
     }
     await next();
   });
+  registerAnnouncements(app, db);
   function session(c: any, user: User) {
     const previous = getCookie(c, cookie);
     if (previous)
