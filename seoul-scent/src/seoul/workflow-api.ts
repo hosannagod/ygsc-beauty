@@ -735,6 +735,26 @@ export function registerWorkflow(
       return c.json({ id: campaignId }, 201);
     }),
   );
+  app.post(
+    "/api/work/campaigns/:id/duplicate",
+    wrap((c) => {
+      const u = current(c);
+      if (!["admin", "brand"].includes(u.role)) fail("접근 권한이 없습니다.", 403);
+      const source = campaignFor(db, id(c), u, true);
+      const newId = db.transaction(() => {
+        const fields = ["brand_id", "title", "product", "description", "guidelines", "capacity", "pay_type", "compensation", "product_url", "guidelines_url", "review_required", "recruit_start_date", "recruit_start", "recruit_date", "recruit_due", "draft_date", "draft_due", "final_date", "final_due", ...englishFields.map(field => field + "_en")];
+        const result = db.prepare(`INSERT INTO campaigns(${fields.join(",")},is_draft,status) VALUES(${fields.map(() => "?").join(",")},1,'closed')`)
+          .run(...fields.map(field => source[field]));
+        const copiedId = Number(result.lastInsertRowid);
+        db.prepare("INSERT INTO campaign_images(campaign_id,position,data) SELECT ?,position,data FROM campaign_images WHERE campaign_id=?")
+          .run(copiedId, source.id);
+        db.prepare("INSERT INTO admin_audit(actor_id,action,note,created_at) VALUES(?,'campaign_duplicate',?,?)")
+          .run(u.id, `source:${source.id};copy:${copiedId}`, Date.now());
+        return copiedId;
+      })();
+      return c.json({ id: newId }, 201);
+    }),
+  );
   app.get(
     "/api/work/admin/brands",
     wrap((c) => {

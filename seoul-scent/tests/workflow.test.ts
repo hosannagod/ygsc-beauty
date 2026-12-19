@@ -3158,3 +3158,32 @@ test("admin email corrections preserve participant identity and history, reject 
     f.db.close();
   }
 });
+
+test("campaign duplication copies content and photos into a private draft without participants", async () => {
+  const f = await fixture();
+  try {
+    const campaignId = await f.create();
+    await f.apply(campaignId);
+    f.db.prepare("UPDATE campaigns SET title_en='English title',status='completed' WHERE id=?").run(campaignId);
+    f.db.prepare("INSERT INTO campaign_images(campaign_id,position,data) VALUES(?,0,?)").run(campaignId, Buffer.from('image bytes'));
+    const path = `/campaigns/${campaignId}/duplicate`;
+    assert.equal((await f.req('influencer', path, 'POST', {})).status, 403);
+    assert.equal((await f.req('otherbrand', path, 'POST', {})).status, 403);
+    const response = await f.req('brand', path, 'POST', {});
+    assert.equal(response.status, 201);
+    const { id } = await response.json() as any;
+    const copied = f.db.prepare('SELECT * FROM campaigns WHERE id=?').get(id) as any;
+    assert.equal(copied.title, campaign.title);
+    assert.equal(copied.title_en, 'English title');
+    assert.equal(copied.brand_id, f.ids.brand);
+    assert.equal(copied.is_draft, 1);
+    assert.equal(copied.status, 'closed');
+    assert.equal(copied.published_at, 0);
+    assert.equal(copied.selection_finalized_at, 0);
+    assert.equal(copied.import_key, null);
+    assert.equal((f.db.prepare('SELECT COUNT(*) count FROM applications WHERE campaign_id=?').get(id) as any).count, 0);
+    assert.equal((f.db.prepare('SELECT data FROM campaign_images WHERE campaign_id=?').get(id) as any).data.toString(), 'image bytes');
+    assert.equal((await f.req('influencer', `/campaigns/${id}`)).status, 404);
+    assert.equal((await f.req('admin', path, 'POST', {})).status, 201);
+  } finally { f.db.close(); }
+});

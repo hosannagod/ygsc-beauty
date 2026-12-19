@@ -840,5 +840,7 @@
   "영어 번역을 불러오지 못한 내용은 원문으로 표시됩니다.": "Content without an available English translation is shown in the original language.",
   "캠페인 상세 전체 보기": "View full campaign details",
   "캠페인 가이드를 불러오는 중입니다.": "Loading the campaign guide.",
-  "캠페인 가이드를 불러오지 못했습니다. 다시 펼쳐 주세요.": "Could not load the campaign guide. Close and reopen this section to retry."
+  "캠페인 가이드를 불러오지 못했습니다. 다시 펼쳐 주세요.": "Could not load the campaign guide. Close and reopen this section to retry.",
+  "캠페인 복제": "Duplicate campaign",
+  "내용과 이미지를 복사한 비공개 초안을 만들까요? 새 모집 일정과 정원을 확인한 뒤 게시해 주세요.": "Create a private draft with the same content and images? Review the new recruitment dates and capacity before publishing."
 }

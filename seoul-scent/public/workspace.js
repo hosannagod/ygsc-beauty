@@ -338,6 +338,7 @@
         ><a class="text-link" href="/campaigns/${c.id}">${role === "admin" && c.is_draft ? t("초안 검토·게시 →") : t("상세 보기 →")}</a>
       </div>
       ${role !== "influencer" ? html`<p class="small muted">지원 ${c.applicant_count} · 선정 ${c.selected_count} · 완료 ${c.completed_count}</p>` : ""}
+      ${["admin", "brand"].includes(role) ? `<div class="button-row"><button class="secondary" data-duplicate-campaign="${c.id}">${t("캠페인 복제")}</button></div>` : ""}
       ${role === "admin" ? `<div class="button-row"><a class="secondary" href="/campaigns/${c.id}#capacity-editor">${t("정원 편집")}</a><button class="secondary" data-delete-campaign="${c.id}">${t("캠페인 삭제")}</button></div>` : ""}
     </article>`;
   const liveHostCard = (bronzeVerified = true) => {
@@ -852,6 +853,7 @@
             ><span>한국 시간 · 당일 자정 마감</span>
           </div>
         </section>
+        ${role !== "influencer" ? `<div class="button-row"><button class="secondary" data-duplicate-campaign="${c.id}">${t("캠페인 복제")}</button></div>` : ""}
         ${c.is_draft && role !== "influencer" ? `<section class="panel"><h2>${t("게시 전 검토")}</h2><p>${t("캠페인 내용과 사진, 모집 일정, 콘텐츠 가이드를 확인해 주세요. 게시하면 인플루언서에게 공개됩니다.")}</p><form data-task="campaign-publish" data-id="${id}" data-confirm="${esc(t("이 캠페인을 게시하고 인플루언서에게 공개할까요?"))}">${submit(t("캠페인 게시"))}</form></section>` : ""}`;
     if (role === "admin")
       root.innerHTML += `<section class="panel" id="capacity-editor"><h2>${t("관리자 캠페인 관리")}</h2><form class="editor" data-task="campaign-capacity" data-id="${id}">${input("capacity", t("선정 정원"), "number", 'required min="1" max="500"', c.capacity)}<p class="note left">${t("일정과 가이드라인을 변경하지 않고 정원만 수정합니다. 이미 선정된 인원보다 작게 줄일 수 없습니다.")}</p>${submit(t("선정 정원 저장"))}</form><button class="secondary" data-delete-campaign="${id}">${t("캠페인 삭제")}</button></section>`;
@@ -936,8 +938,8 @@
             applications.every((a) =>
               ["applied", "rejected"].includes(a.status),
             ));
-        root.innerHTML += html`<section class="panel">
-          <details>
+        root.innerHTML += html`<section class="panel" id="campaign-editor">
+          <details ${location.hash === "#campaign-editor" ? "open" : ""}>
             <summary>캠페인 편집</summary>
             <form class="editor" data-task="campaign-details" data-id="${id}">
               ${c.is_draft ? `<div class="warning">${t("비공개 초안입니다. 내용을 수정·저장한 뒤 위의 게시 버튼으로 공개해 주세요.")}</div>` : ""}
@@ -2187,6 +2189,15 @@
     try {
       if ("addressSearch" in button.dataset) {
         await openAddressLookup(button);
+        return;
+      }
+      if (button.dataset.duplicateCampaign) {
+        if (!(await confirmAction(t("내용과 이미지를 복사한 비공개 초안을 만들까요? 새 모집 일정과 정원을 확인한 뒤 게시해 주세요.")))) return;
+        button.disabled = true;
+        try {
+          const result = await api(`/campaigns/${button.dataset.duplicateCampaign}/duplicate`, "POST", {});
+          location.assign(`/campaigns/${result.id}#campaign-editor`);
+        } finally { button.disabled = false; }
         return;
       }
       if (button.dataset.deleteCampaign) {
