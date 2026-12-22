@@ -3188,16 +3188,16 @@ test("campaign duplication copies content and photos into a private draft withou
   } finally { f.db.close(); }
 });
 
-test('tier quotas enforce 5, 10, 15 and unlimited, freeing a slot on final submission', async () => {
-  for(const [tier,limit] of [[0,5],[1,10],[2,15],[3,16]]) {
+test('tier quotas enforce 5, 10, 20 and unlimited, freeing a slot on final submission', async () => {
+  for(const [tier,limit] of [[0,5],[1,10],[2,20],[3,16]]) {
   const f=await fixture();
   try {
     const campaigns:number[]=[];
-    for(let i=0;i<17;i++) campaigns.push(await f.create({review_required:false}));
+    for(let i=0;i<23;i++) campaigns.push(await f.create({review_required:false}));
     {
       f.db.prepare('UPDATE influencer_profiles SET tier=? WHERE user_id=?').run(tier,f.ids.influencer);
       for(let i=0;i<limit;i++)f.db.prepare(`INSERT INTO applications(campaign_id,influencer_id,status,consent_at,phone,address,participation_confirmed_at) VALUES(?,?,'shipping',1,'01012345678','Seoul',1)`).run(campaigns[i],f.ids.influencer);
-      const apply=()=>f.req('influencer',`/campaigns/${campaigns[16]}/apply`,'POST',{secondary_use_consent:true,original_delivery_consent:true});
+      const apply=()=>f.req('influencer',`/campaigns/${campaigns[22]}/apply`,'POST',{secondary_use_consent:true,original_delivery_consent:true});
       if(tier===3){assert.equal((await apply()).status,201);continue;}
       assert.equal((await apply()).status,409);
       const first=f.db.prepare('SELECT id FROM applications ORDER BY id LIMIT 1').get() as {id:number};
@@ -3213,7 +3213,7 @@ test('tier quotas enforce 5, 10, 15 and unlimited, freeing a slot on final submi
     f.db.prepare('UPDATE influencer_profiles SET tier=3 WHERE user_id=?').run(f.ids.influencer);
     const profile=await (await f.req('influencer','/profile')).json() as any;
     assert.equal(profile.profile.application_quota.limit,null);
-    assert.equal((await f.req('influencer',`/campaigns/${campaigns[15]}/apply`,'POST',{secondary_use_consent:true,original_delivery_consent:true})).status,201);
+    assert.equal((await f.req('influencer',`/campaigns/${campaigns[21]}/apply`,'POST',{secondary_use_consent:true,original_delivery_consent:true})).status,201);
   }finally{f.db.close();}
   }
 });

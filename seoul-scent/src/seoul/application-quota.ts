@@ -1,6 +1,6 @@
 import type { DB } from './workflow.js';
 export function applicationQuota(db: DB, userId: number, tier: number) {
-  const limit = [5, 10, 15, null][tier] ?? (tier === 3 ? null : 5);
+  const limit = [5, 10, 20, null][tier] ?? (tier === 3 ? null : 5);
   const { used } = db.prepare(`SELECT COUNT(*) AS used FROM applications a JOIN campaigns c ON c.id=a.campaign_id
     WHERE a.influencer_id=? AND c.deleted_at=0 AND c.is_draft=0 AND c.status!='completed'
       AND a.status NOT IN ('rejected','completed','no_show','final_submitted') AND trim(a.final_url)=''
