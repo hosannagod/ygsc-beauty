@@ -426,7 +426,7 @@
         api("/applications"),
         api("/profile"),
       ]);
-      stats =
+      stats = kpi(t("신청·진행 중 / 한도"), `${profile.application_quota.used} / ${profile.application_quota.limit === null ? t("무제한") : profile.application_quota.limit}`) +
         kpi(
           t("진행 중"),
           applications.filter(
@@ -910,6 +910,8 @@
                       </p>
                       <a class="primary" href="/profile">홍보 인증하기 →</a>
                     </section>`
+                  : profile.application_quota?.remaining === 0
+                    ? `<section class="panel"><h2>${t("동시 신청 한도에 도달했습니다")}</h2><p>${t("기존 캠페인의 최종 SNS 링크를 제출한 뒤 추가 신청해 주세요.")}</p><p>${profile.application_quota.used} / ${profile.application_quota.limit}</p><a class="text-link" href="/applications">${t("내 캠페인")} →</a></section>`
                   : html`<form class="panel" data-task="apply" data-id="${id}">
                       <h2>이 캠페인에 지원하기</h2>
                       <p class="muted">

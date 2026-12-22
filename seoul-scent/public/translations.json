@@ -857,5 +857,10 @@
   "캠페인과 크리에이터 활동 안내를 확인하세요.": "Read the latest campaign and creator updates.",
   "오픈채팅방 입장, 캠페인 신청과 라이브커머스 호스트 모집 안내를 확인하세요.": "Find details about our creator chat, campaigns, and live commerce host opportunities.",
   "공지 확인하기 →": "Read announcements →",
-  "공지가 저장되었습니다.": "Announcement saved."
+  "공지가 저장되었습니다.": "Announcement saved.",
+  "동시 신청 한도에 도달했습니다. 기존 캠페인의 최종 SNS 링크를 제출한 뒤 추가 신청해 주세요.": "You have reached your application limit. Submit the final social post link for an existing campaign before applying for another.",
+  "동시 신청 한도에 도달했습니다": "Application limit reached",
+  "기존 캠페인의 최종 SNS 링크를 제출한 뒤 추가 신청해 주세요.": "Submit the final social post link for an existing campaign before applying for another.",
+  "신청·진행 중 / 한도": "Applications & ongoing / limit",
+  "무제한": "Unlimited"
 }

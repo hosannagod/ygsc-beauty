@@ -1,3 +1,4 @@
+import { applicationQuota } from "./application-quota.js";
 import { importSecondProject } from "./project-import.js";
 import { finalizeSelection } from "./selection.js";
 import { registerOnboarding, campaignEligible } from "./onboarding.js";
@@ -342,6 +343,7 @@ export function registerWorkflow(
           ...(profile as any),
           complete: profileComplete(profile),
           campaign_eligible: campaignEligible(profile),
+          application_quota: applicationQuota(db, u.id, (profile as any).tier),
         },
         history: historicalActivities(db, u.id),
       });
@@ -1129,6 +1131,9 @@ export function registerWorkflow(
           | undefined;
         if (previous && !(previous.status === "rejected" && previous.withdrawn_at))
           fail("이미 지원한 캠페인입니다.", 409);
+        const quota = applicationQuota(db, u.id, p.tier);
+        if (quota.limit !== null && quota.used >= quota.limit)
+          fail("동시 신청 한도에 도달했습니다. 기존 캠페인의 최종 SNS 링크를 제출한 뒤 추가 신청해 주세요.", 409);
         if (previous) {
           db.prepare(
             "UPDATE applications SET status='applied',withdrawn_at=0,consent_at=?,consent_version='secondary-and-original-v2',secondary_use_consent=1,original_delivery_consent=1,phone=?,updated_at=CURRENT_TIMESTAMP WHERE id=?",
