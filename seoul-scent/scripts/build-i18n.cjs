@@ -20,6 +20,8 @@ window.ScentI18n = {t,html,lang,message};
 document.querySelector("#language-select")?.addEventListener("change",event=>{
 const value = event.target.value === "en" ? "en" : "ko";
 document.cookie = \`scent_language=\u0024{value}; Path=/; Max-Age=31536000; SameSite=Lax\u0024{location.protocol === "https:" ? "; Secure" : ""}\`;
+const role = document.body.dataset.role;
+if (["admin", "brand", "influencer"].includes(role)) document.cookie = \`scent_language_\u0024{role}=\u0024{value}; Path=/; Max-Age=31536000; SameSite=Lax\u0024{location.protocol === "https:" ? "; Secure" : ""}\`;
 location.reload();
 });
 })();\n`,

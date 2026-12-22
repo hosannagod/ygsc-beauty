@@ -6,7 +6,11 @@ const pattern = new RegExp(
   keys.map((k) => k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|"),
   "g",
 );
-export function language(cookie = ""): Language {
+export function language(cookie = "", role?: "admin" | "brand" | "influencer"): Language {
+  if (role) {
+    const preference = new RegExp(`(?:^|;\\s*)scent_language_${role}=(ko|en)(?:;|$)`).exec(cookie);
+    return preference ? preference[1] as Language : role === "influencer" ? "en" : "ko";
+  }
   return /(?:^|;\s*)scent_language=en(?:;|$)/.test(cookie) ? "en" : "ko";
 }
 export function translator(lang: Language) {

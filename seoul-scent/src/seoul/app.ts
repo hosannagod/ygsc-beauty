@@ -164,7 +164,7 @@ export function createApp(
   app.get("/", (c) => {
     if (c.get("user")) return c.redirect("/dashboard");
     const campaigns = openCampaigns();
-    return c.html(publicCampaignsPage(language(c.req.header("Cookie")), campaigns, campaigns.length));
+    return c.html(publicCampaignsPage(language(c.req.header("Cookie"), c.get("user")?.role), campaigns, campaigns.length));
   });
   app.get("/continue/:id", (c) => {
     const id = Number(c.req.param("id"));
@@ -172,17 +172,17 @@ export function createApp(
     const campaign = publicCampaign(id);
     if (!campaign) return c.notFound();
     if (c.get("user")) return c.redirect(`/campaigns/${id}`);
-    return c.html(continueCampaignPage(language(c.req.header("Cookie")), campaign));
+    return c.html(continueCampaignPage(language(c.req.header("Cookie"), c.get("user")?.role), campaign));
   });
   app.get("/login", (c) =>
     c.get("user")
       ? c.redirect("/dashboard")
-      : c.html(page("login", undefined, language(c.req.header("Cookie")), authPreviews(c.req.query("campaign")))),
+      : c.html(page("login", undefined, language(c.req.header("Cookie"), c.get("user")?.role), authPreviews(c.req.query("campaign")))),
   );
   app.get("/register", (c) =>
     c.get("user")
       ? c.redirect("/dashboard")
-      : c.html(page("register", undefined, language(c.req.header("Cookie")), authPreviews(c.req.query("campaign")))),
+      : c.html(page("register", undefined, language(c.req.header("Cookie"), c.get("user")?.role), authPreviews(c.req.query("campaign")))),
   );
   app.get("/api/public/campaigns/:id/thumbnail", (c) => {
     const campaignId = Number(c.req.param("id"));
@@ -197,10 +197,10 @@ export function createApp(
     });
   });
   app.get("/forgot-password", (c) =>
-    c.html(page("forgot-password", undefined, language(c.req.header("Cookie")))),
+    c.html(page("forgot-password", undefined, language(c.req.header("Cookie"), c.get("user")?.role))),
   );
   app.get("/password-reset", (c) =>
-    c.html(page("reset-password", undefined, language(c.req.header("Cookie")))),
+    c.html(page("reset-password", undefined, language(c.req.header("Cookie"), c.get("user")?.role))),
   );
   app.get("/dashboard", (c) =>
     c.get("user")
@@ -212,10 +212,10 @@ export function createApp(
     if (!user) return c.redirect("/login");
     if (c.req.param("role") !== user.role)
       return c.html(
-        page("forbidden", user, language(c.req.header("Cookie"))),
+        page("forbidden", user, language(c.req.header("Cookie"), c.get("user")?.role)),
         403,
       );
-    return c.html(workspacePage(user, language(c.req.header("Cookie"))));
+    return c.html(workspacePage(user, language(c.req.header("Cookie"), c.get("user")?.role)));
   });
   for (const path of [
     "/campaigns",
@@ -236,7 +236,7 @@ export function createApp(
       if (!user) {
         if (path === "/campaigns") {
           const campaigns = openCampaigns();
-          return c.html(publicCampaignsPage(language(c.req.header("Cookie")), campaigns, campaigns.length));
+          return c.html(publicCampaignsPage(language(c.req.header("Cookie"), c.get("user")?.role), campaigns, campaigns.length));
         }
         return c.redirect(path === "/campaigns/:id" ? `/continue/${c.req.param("id")}` : "/login");
       }
@@ -247,10 +247,10 @@ export function createApp(
         (path === "/campaigns/new" && !["brand", "admin"].includes(user.role))
       )
         return c.html(
-          page("forbidden", user, language(c.req.header("Cookie"))),
+          page("forbidden", user, language(c.req.header("Cookie"), c.get("user")?.role)),
           403,
         );
-      return c.html(workspacePage(user, language(c.req.header("Cookie"))));
+      return c.html(workspacePage(user, language(c.req.header("Cookie"), c.get("user")?.role)));
     });
   app.get("/api/me", (c) =>
     c.get("user")

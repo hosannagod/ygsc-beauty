@@ -37,3 +37,24 @@ test("language selection translates literal UI while preserving campaign and use
     db.close();
   }
 });
+
+test('authenticated roles have separate default languages and remember manual overrides', async () => {
+  const {createHash}=await import('node:crypto');
+  const db=openDb(':memory:');
+  try{
+    const app=createApp(db);
+    for(const role of ['brand','influencer'] as const){
+      const id=Number(db.prepare('INSERT INTO users(email,name,role,password_hash) VALUES(?,?,?,?)').run(role+'@test.com',role,role,'unused').lastInsertRowid);
+      const token='language-test-'+role;
+      db.prepare('INSERT INTO sessions(token_hash,user_id,expires_at) VALUES(?,?,?)').run(createHash('sha256').update(token).digest('hex'),id,Date.now()+60000);
+      const defaultLang=role==='brand'?'ko':'en';
+      const other=defaultLang==='ko'?'en':'ko';
+      const read=async(extra='')=>(await (await app.request('/dashboard/'+role,{headers:{Cookie:`seoul_session=${token}; ${extra}`}})).text());
+      assert.match(await read('scent_language='+other),new RegExp(`<html lang="${defaultLang}">`));
+      assert.match(await read(`scent_language_${role}=${other}`),new RegExp(`<html lang="${other}">`));
+      assert.match(await read(`scent_language_${role}=${other}`),/language-select/);
+    }
+    assert.equal(language('scent_language_brand=en; scent_language_influencer=ko','brand'),'en');
+    assert.equal(language('scent_language_brand=en; scent_language_influencer=ko','influencer'),'ko');
+  }finally{db.close();}
+});
