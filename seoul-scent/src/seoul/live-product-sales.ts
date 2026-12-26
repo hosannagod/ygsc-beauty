@@ -20,6 +20,8 @@ export function registerLiveProductSales(app:Hono<{Variables:{user:User|null}}>,
     if(!b||!db.prepare('SELECT 1 FROM live_products WHERE id=?').get(id))return c.json({error:'제품을 확인해 주세요.'},400);
     const tiers=b.quantity_tiers||[];
     if(!Array.isArray(tiers)||tiers.length>20||tiers.some((x:any)=>!Number.isInteger(x.min_qty)||x.min_qty<1||x.min_qty>20||!Number.isSafeInteger(x.unit_price)||x.unit_price<1)||new Set(tiers.map((x:any)=>x.min_qty)).size!==tiers.length)return c.json({error:'수량별 단가를 확인해 주세요.'},400);
+    const components=b.bundle_components||[];
+    if(!Array.isArray(components)||components.length>10||components.some((x:any)=>!Number.isSafeInteger(x)||x<1||x===id)||new Set(components).size!==components.length||components.some((x:number)=>!db.prepare('SELECT 1 FROM live_products WHERE id=?').get(x)))return c.json({error:'세트 구성 제품을 확인해 주세요.'},400);
     let photo:any=null;
     if(b.campaign_image_id){
       const row=db.prepare('SELECT data FROM campaign_images WHERE id=?').get(Number(b.campaign_image_id)) as any;
@@ -34,7 +36,7 @@ export function registerLiveProductSales(app:Hono<{Variables:{user:User|null}}>,
       photo={bytes,mime:match[1]};
     }
     db.transaction(()=>{
-      db.prepare('UPDATE live_products SET description_ko=?,quantity_tiers_json=?,brand_direct=?,updated_at=? WHERE id=?').run(String(b.description_ko||'').slice(0,6000),JSON.stringify(tiers.sort((a:any,b:any)=>a.min_qty-b.min_qty)),b.brand_direct===true?1:0,Date.now(),id);
+      db.prepare('UPDATE live_products SET description_ko=?,quantity_tiers_json=?,bundle_components_json=?,brand_direct=?,updated_at=? WHERE id=?').run(String(b.description_ko||'').slice(0,6000),JSON.stringify(tiers.sort((a:any,b:any)=>a.min_qty-b.min_qty)),JSON.stringify(components),b.brand_direct===true?1:0,Date.now(),id);
       if(photo)db.prepare('INSERT INTO live_product_photos(product_id,mime_type,image_data,updated_at) VALUES(?,?,?,?) ON CONFLICT(product_id) DO UPDATE SET mime_type=excluded.mime_type,image_data=excluded.image_data,updated_at=excluded.updated_at').run(id,photo.mime,photo.bytes,Date.now());
     })();return c.json({success:true});
   });

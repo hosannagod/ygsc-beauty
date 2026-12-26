@@ -43,5 +43,14 @@ test('brand-direct host orders use server tier prices, validate bank name and ex
   for(const [quantity,total]of [[1,28050],[2,56100],[3,79200],[4,99000],[5,115500],[6,138600]]){
    const r=await call('/api/live/store/abcdefgh1234/orders',{...body,items:[{product_id:1,quantity}]},'POST',false);assert.equal(r.status,201);assert.equal((await r.json() as any).total_amount,total);
   }
+  for(const id of [4,5,6,7]){
+   db.prepare(`INSERT INTO live_products(id,source_key,supplier_id,name,brand,status,live_price,shipping_fee,brand_direct,bundle_components_json,created_at,updated_at) VALUES(?,?,3,?,'AELURI','available',?,0,1,?,?,?)`).run(id,'ael:'+id,'Aeluri '+id,id===7?71500:31200,id===7?'[4,5,6]':'[]',now,now);
+   db.prepare('INSERT INTO live_storefront_products(storefront_id,product_id) VALUES(1,?)').run(id);
+  }
+  const bundleResponse=await call('/api/live/store/abcdefgh1234/orders',{...body,items:[{product_id:4,quantity:2},{product_id:5,quantity:1},{product_id:6,quantity:1}]},'POST',false);
+  assert.equal(bundleResponse.status,201);assert.equal((await bundleResponse.json() as any).total_amount,102700);
+  const bundleOrder=db.prepare('SELECT id FROM live_orders ORDER BY id DESC LIMIT 1').get() as any;
+  const bundleLines=db.prepare('SELECT product_id,quantity,unit_price FROM live_order_items WHERE order_id=? ORDER BY product_id').all(bundleOrder.id);
+  assert.deepEqual(bundleLines.map((line:any)=>({...line})),[{product_id:4,quantity:1,unit_price:31200},{product_id:7,quantity:1,unit_price:71500}]);
  }catch(error){console.error((error as Error).message);throw error;}finally{db.close();}
 });

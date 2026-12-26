@@ -70,6 +70,7 @@
     const cartWords = { en: { title: "Cart", add: "Add to cart", empty: "Your cart is empty.", remove: "Remove", checkout: "Continue to checkout", continueShopping: "Continue shopping" }, ko: { title: "장바구니", add: "장바구니 담기", empty: "장바구니가 비었습니다.", remove: "삭제", checkout: "결제하러 가기", continueShopping: "제품 더 둘러보기" }, zh: { title: "购物车", add: "加入购物车", empty: "购物车为空。", remove: "移除", checkout: "去结算", continueShopping: "继续选购" } };
     const cartItems = () => [...cart.values()];
     const itemPrice = item => tierPrice(item.product, cartItems().filter(line => line.product.id === item.product.id).reduce((sum,line)=>sum+line.quantity,0));
+    const normalizeBundles=()=>{for(const bundle of data.products||[]){const parts=JSON.parse(bundle.bundle_components_json||'[]');if(parts.length<2)continue;const lines=parts.map(id=>cart.get(`${id}:`));if(lines.some(line=>!line))continue;const count=Math.min(...lines.map(line=>line.quantity));const key=`${bundle.id}:`,existing=cart.get(key);if(count+(existing?.quantity||0)>20)continue;for(const line of lines){line.quantity-=count;if(!line.quantity)cart.delete(line.key);}if(existing)existing.quantity+=count;else cart.set(key,{key,product:bundle,option_name:'',quantity:count});}};
     const shippingFor = (items) => { const fees = new Map(); for (const item of items) fees.set(item.product.supplier_id, Math.max(fees.get(item.product.supplier_id) || 0, item.product.shipping_fee)); return [...fees.values()].reduce((sum, fee) => sum + fee, 0); };
     const render = () => {
       const t = labels[language];
@@ -107,10 +108,10 @@
         const key = `${product.id}:${option}`;
         const previous = cart.get(key);
         cart.set(key, { key, product, option_name: option, quantity: Math.min(20, (previous?.quantity || 0) + quantity) });
-        selected = false; saveCart(); render();
+        selected = false; normalizeBundles(); saveCart(); render();
         document.getElementById("commerce-cart")?.scrollIntoView({ behavior: "smooth", block: "start" });
       });
-      root.querySelectorAll("[data-cart-remove]").forEach((button) => button.onclick = () => { cart.delete(button.dataset.cartRemove); selected = false; saveCart(); render(); document.getElementById("commerce-cart")?.scrollIntoView({ block: "start" }); });
+      root.querySelectorAll("[data-cart-remove]").forEach((button) => button.onclick = () => { cart.delete(button.dataset.cartRemove); selected = false; normalizeBundles(); saveCart(); render(); document.getElementById("commerce-cart")?.scrollIntoView({ block: "start" }); });
       root.querySelector("[data-cart-continue]")?.addEventListener("click", () => { selected = false; render(); document.querySelector(".commerce-product-grid")?.scrollIntoView({ behavior: "smooth", block: "start" }); });
       root.querySelector("[data-cart-checkout]")?.addEventListener("click", () => { selected = true; render(); document.getElementById("commerce-checkout")?.scrollIntoView({ behavior: "smooth", block: "start" }); });
       document.querySelector('[name="buyer_name"]')?.addEventListener('input',event=>{document.querySelector('[name="depositor_name"]').value=event.target.value;});
@@ -124,7 +125,7 @@
         } catch (error) { document.getElementById("commerce-order-error").textContent = error.message; button.disabled = false; }
       });
     };
-    api(`/api/live/store/${document.body.dataset.ref}`).then((value) => { data = value; restoreCart(); render(); }).catch(() => { root.innerHTML = `<p class="commerce-empty">Store unavailable.</p>`; });
+    api(`/api/live/store/${document.body.dataset.ref}`).then((value) => { data = value; restoreCart(); normalizeBundles(); saveCart(); render(); }).catch(() => { root.innerHTML = `<p class="commerce-empty">Store unavailable.</p>`; });
     return;
   }
   if (tab === "receipt" || tab === "receipt-preview") {
@@ -216,7 +217,7 @@
     root.addEventListener("click", async (event) => {
       const button = event.target.closest("button"); if (!button) return;
       try {
-        if(button.dataset.saveSale){const panel=button.closest('[data-sale-product]'),file=panel.querySelector('[data-sale-photo]').files?.[0];await api(`/api/work/admin/live/products/${button.dataset.saveSale}/sale-details`,'PATCH',{description_ko:panel.querySelector('[data-sale-description]').value,quantity_tiers:JSON.parse(panel.querySelector('[data-sale-tiers]').value),brand_direct:panel.querySelector('[data-sale-direct]').checked,...(file?{image_data_url:await productPhotoData(file)}:{})});await refresh();return note('상품 상세를 저장했습니다.');}
+        if(button.dataset.saveSale){const panel=button.closest('[data-sale-product]'),file=panel.querySelector('[data-sale-photo]').files?.[0];await api(`/api/work/admin/live/products/${button.dataset.saveSale}/sale-details`,'PATCH',{description_ko:panel.querySelector('[data-sale-description]').value,quantity_tiers:JSON.parse(panel.querySelector('[data-sale-tiers]').value),brand_direct:panel.querySelector('[data-sale-direct]').checked,bundle_components:JSON.parse(data.products.find(p=>p.id===Number(button.dataset.saveSale)).bundle_components_json||'[]'),...(file?{image_data_url:await productPhotoData(file)}:{})});await refresh();return note('상품 상세를 저장했습니다.');}
         if (button.dataset.copy) return await copy(button.dataset.copy);
         if (button.dataset.deleteAvatar) { await api(`/api/work/admin/live/storefronts/${button.dataset.deleteAvatar}/avatar`, "DELETE", {}); await refresh(); return note("호스트 사진을 삭제했습니다."); }
         if (button.dataset.select) { selectedId = Number(button.dataset.select); selectedProducts = new Set(data.assignments.filter((row) => row.storefront_id === selectedId).map((row) => row.product_id)); return render(); }

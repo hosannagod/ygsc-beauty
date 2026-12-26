@@ -141,6 +141,7 @@ export function initializeLiveCommerce(db: DB) {
     ["name_zh", "TEXT NOT NULL DEFAULT ''"],
     ["description_ko", "TEXT NOT NULL DEFAULT ''"],
     ["quantity_tiers_json", "TEXT NOT NULL DEFAULT '[]'"],
+    ["bundle_components_json", "TEXT NOT NULL DEFAULT '[]'"],
     ["brand_direct", "INTEGER NOT NULL DEFAULT 0"],
     ["live_price", "INTEGER"],
     ["description_en", "TEXT NOT NULL DEFAULT ''"],
@@ -189,7 +190,7 @@ export function registerLiveCommerce(app: App, db: DB) {
     return c.json({
       hosts: db.prepare("SELECT id,name,email,platform,channel_url FROM live_host_applicants WHERE status='info_submitted' ORDER BY name COLLATE NOCASE").all(),
       storefronts: storefronts(),
-      products: db.prepare("SELECT id,brand,name,name_en,name_zh,description_ko,description_en,quantity_tiers_json,brand_direct,live_price,shipping_fee,stock_qty,supplier_id,status FROM live_products WHERE status='available' ORDER BY brand,name").all(),
+      products: db.prepare("SELECT id,brand,name,name_en,name_zh,description_ko,description_en,quantity_tiers_json,bundle_components_json,brand_direct,live_price,shipping_fee,stock_qty,supplier_id,status FROM live_products WHERE status='available' ORDER BY brand,name").all(),
       assignments: db.prepare("SELECT storefront_id,product_id FROM live_storefront_products ORDER BY storefront_id,product_id").all(),
       preview_candidates: db.prepare("SELECT id,brand,name,status FROM live_products WHERE category='화장품' ORDER BY brand,name").all(),
       preview_selection: db.prepare("SELECT product_id FROM live_preview_products ORDER BY sort_order").all(),
@@ -335,7 +336,7 @@ export function registerLiveCommerce(app: App, db: DB) {
       EXISTS(SELECT 1 FROM live_host_avatars a WHERE a.storefront_id=s.id) AS has_avatar
       FROM live_storefronts s JOIN live_host_applicants h ON h.id=s.applicant_id WHERE s.short_code=?`).get(ref) as any;
     if (!storefront) return c.notFound();
-    const products = db.prepare(`SELECT p.id,p.supplier_id,p.brand,p.name,p.name_en,p.name_zh,p.description_ko,p.description_en,p.description_zh,p.quantity_tiers_json,p.brand_direct,p.options_json,p.retail_price,p.live_price,p.shipping_fee,p.stock_qty,p.product_url,(SELECT updated_at FROM live_product_photos ph WHERE ph.product_id=p.id) AS image_version
+    const products = db.prepare(`SELECT p.id,p.supplier_id,p.brand,p.name,p.name_en,p.name_zh,p.description_ko,p.description_en,p.description_zh,p.quantity_tiers_json,p.bundle_components_json,p.brand_direct,p.options_json,p.retail_price,p.live_price,p.shipping_fee,p.stock_qty,p.product_url,(SELECT updated_at FROM live_product_photos ph WHERE ph.product_id=p.id) AS image_version
       FROM live_storefront_products sp JOIN live_products p ON p.id=sp.product_id
       WHERE sp.storefront_id=? AND p.status='available' AND p.live_price>0 AND (p.stock_qty>0 OR p.brand_direct=1) AND p.shipping_fee>=0 AND p.supplier_id IS NOT NULL ORDER BY p.brand,p.name`).all(storefront.id);
     const previewProducts = db.prepare(`SELECT p.id,p.brand,p.name,p.name_en,p.name_zh,p.volume FROM live_preview_products pp
@@ -399,7 +400,7 @@ export function registerLiveCommerce(app: App, db: DB) {
   app.post("/api/live/store/:ref/orders", async (c) => {
     const ref = c.req.param("ref"), b = await json(c);
     if (!/^[A-Za-z0-9_-]{12}$/.test(ref) || !b) return fail(c, "주문 정보를 확인해 주세요.");
-    const requested = Array.isArray(b.items) ? b.items : [{ product_id: b.product_id, option_name: b.option_name, quantity: b.quantity }];
+    let requested = Array.isArray(b.items) ? b.items : [{ product_id: b.product_id, option_name: b.option_name, quantity: b.quantity }];
     const field = (key: string, max: number) => typeof b[key] === "string" ? b[key].trim().slice(0, max) : "";
     const recipient = field("recipient_name", 100), phone = field("recipient_phone", 50), email = field("recipient_email", 254);
     const postal = field("postal_code", 15), address = field("address", 300), detail = field("address_detail", 150), depositor = field("depositor_name", 100);
@@ -410,7 +411,18 @@ export function registerLiveCommerce(app: App, db: DB) {
     if (buyer !== depositor) return fail(c, "입금자명과 주문자명은 같아야 합니다. / The depositor name must match the buyer name.");
     const store = db.prepare("SELECT id,status,commission_bps FROM live_storefronts WHERE short_code=?").get(ref) as { id: number; status: string; commission_bps: number } | undefined;
     if (!store || store.status !== "active") return fail(c, "이 판매 채널은 아직 주문을 받지 않습니다.", 409);
-    const productQuery = db.prepare(`SELECT p.id,p.supplier_id,p.name,p.name_en,p.live_price,p.shipping_fee,p.stock_qty,p.options_json,p.quantity_tiers_json,p.brand_direct FROM live_products p
+    // Replace a complete set of distinct single products with its assigned set SKU.
+    if(requested.every((item:any)=>!item.option_name&&Number.isInteger(item.quantity)&&item.quantity>=1&&item.quantity<=20)&&new Set(requested.map((item:any)=>item.product_id)).size===requested.length){
+      const bundles=db.prepare(`SELECT p.id,p.bundle_components_json FROM live_products p JOIN live_storefront_products sp ON sp.product_id=p.id WHERE sp.storefront_id=? AND p.status='available' AND p.live_price>0 AND (p.stock_qty>0 OR p.brand_direct=1) AND p.bundle_components_json!='[]'`).all(store.id) as any[];
+      for(const bundle of bundles){const parts=JSON.parse(bundle.bundle_components_json) as number[];if(parts.length<2)continue;
+        const quantity=Math.min(...parts.map(product_id=>Number(requested.find((item:any)=>item.product_id===product_id)?.quantity||0)));
+        if(!quantity)continue;const existing=requested.find((item:any)=>item.product_id===bundle.id);
+        if(quantity+(existing?.quantity||0)>20)continue;
+        requested=requested.map((item:any)=>parts.includes(item.product_id)?{...item,quantity:item.quantity-quantity}:item).filter((item:any)=>item.quantity>0);
+        if(existing)existing.quantity+=quantity;else requested.push({product_id:bundle.id,quantity});
+      }
+    }
+    const productQuery = db.prepare(`SELECT p.id,p.supplier_id,p.name,p.name_en,p.live_price,p.shipping_fee,p.stock_qty,p.options_json,p.quantity_tiers_json,p.bundle_components_json,p.brand_direct FROM live_products p
       JOIN live_storefront_products sp ON sp.product_id=p.id WHERE sp.storefront_id=? AND p.id=? AND p.status='available'
       AND p.live_price>0 AND (p.stock_qty>0 OR p.brand_direct=1) AND p.shipping_fee>=0 AND p.supplier_id IS NOT NULL`);
     const reservedQuery = db.prepare(`SELECT COALESCE(SUM(i.quantity),0) AS count FROM live_order_items i
