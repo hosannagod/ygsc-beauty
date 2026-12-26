@@ -142,6 +142,7 @@ export function initializeLiveCommerce(db: DB) {
     ["description_ko", "TEXT NOT NULL DEFAULT ''"],
     ["quantity_tiers_json", "TEXT NOT NULL DEFAULT '[]'"],
     ["bundle_components_json", "TEXT NOT NULL DEFAULT '[]'"],
+    ["gallery_product_ids_json", "TEXT NOT NULL DEFAULT '[]'"],
     ["brand_direct", "INTEGER NOT NULL DEFAULT 0"],
     ["live_price", "INTEGER"],
     ["description_en", "TEXT NOT NULL DEFAULT ''"],
@@ -190,7 +191,7 @@ export function registerLiveCommerce(app: App, db: DB) {
     return c.json({
       hosts: db.prepare("SELECT id,name,email,platform,channel_url FROM live_host_applicants WHERE status='info_submitted' ORDER BY name COLLATE NOCASE").all(),
       storefronts: storefronts(),
-      products: db.prepare("SELECT id,brand,name,name_en,name_zh,description_ko,description_en,quantity_tiers_json,bundle_components_json,brand_direct,live_price,shipping_fee,stock_qty,supplier_id,status FROM live_products WHERE status='available' ORDER BY brand,name").all(),
+      products: db.prepare("SELECT id,brand,name,name_en,name_zh,description_ko,description_en,quantity_tiers_json,bundle_components_json,gallery_product_ids_json,brand_direct,live_price,shipping_fee,stock_qty,supplier_id,status FROM live_products WHERE status='available' ORDER BY brand,name").all(),
       assignments: db.prepare("SELECT storefront_id,product_id FROM live_storefront_products ORDER BY storefront_id,product_id").all(),
       preview_candidates: db.prepare("SELECT id,brand,name,status FROM live_products WHERE category='화장품' ORDER BY brand,name").all(),
       preview_selection: db.prepare("SELECT product_id FROM live_preview_products ORDER BY sort_order").all(),
@@ -336,7 +337,7 @@ export function registerLiveCommerce(app: App, db: DB) {
       EXISTS(SELECT 1 FROM live_host_avatars a WHERE a.storefront_id=s.id) AS has_avatar
       FROM live_storefronts s JOIN live_host_applicants h ON h.id=s.applicant_id WHERE s.short_code=?`).get(ref) as any;
     if (!storefront) return c.notFound();
-    const products = db.prepare(`SELECT p.id,p.supplier_id,p.brand,p.name,p.name_en,p.name_zh,p.description_ko,p.description_en,p.description_zh,p.quantity_tiers_json,p.bundle_components_json,p.brand_direct,p.options_json,p.retail_price,p.live_price,p.shipping_fee,p.stock_qty,p.product_url,(SELECT updated_at FROM live_product_photos ph WHERE ph.product_id=p.id) AS image_version
+    const products = db.prepare(`SELECT p.id,p.supplier_id,p.brand,p.name,p.name_en,p.name_zh,p.description_ko,p.description_en,p.description_zh,p.quantity_tiers_json,p.bundle_components_json,p.gallery_product_ids_json,p.brand_direct,p.options_json,p.retail_price,p.live_price,p.shipping_fee,p.stock_qty,p.product_url,(SELECT updated_at FROM live_product_photos ph WHERE ph.product_id=p.id) AS image_version
       FROM live_storefront_products sp JOIN live_products p ON p.id=sp.product_id
       WHERE sp.storefront_id=? AND p.status='available' AND p.live_price>0 AND (p.stock_qty>0 OR p.brand_direct=1) AND p.shipping_fee>=0 AND p.supplier_id IS NOT NULL ORDER BY p.brand,p.name`).all(storefront.id);
     const previewProducts = db.prepare(`SELECT p.id,p.brand,p.name,p.name_en,p.name_zh,p.volume FROM live_preview_products pp
@@ -422,7 +423,7 @@ export function registerLiveCommerce(app: App, db: DB) {
         if(existing)existing.quantity+=quantity;else requested.push({product_id:bundle.id,quantity});
       }
     }
-    const productQuery = db.prepare(`SELECT p.id,p.supplier_id,p.name,p.name_en,p.live_price,p.shipping_fee,p.stock_qty,p.options_json,p.quantity_tiers_json,p.bundle_components_json,p.brand_direct FROM live_products p
+    const productQuery = db.prepare(`SELECT p.id,p.supplier_id,p.name,p.name_en,p.live_price,p.shipping_fee,p.stock_qty,p.options_json,p.quantity_tiers_json,p.bundle_components_json,p.gallery_product_ids_json,p.brand_direct FROM live_products p
       JOIN live_storefront_products sp ON sp.product_id=p.id WHERE sp.storefront_id=? AND p.id=? AND p.status='available'
       AND p.live_price>0 AND (p.stock_qty>0 OR p.brand_direct=1) AND p.shipping_fee>=0 AND p.supplier_id IS NOT NULL`);
     const reservedQuery = db.prepare(`SELECT COALESCE(SUM(i.quantity),0) AS count FROM live_order_items i

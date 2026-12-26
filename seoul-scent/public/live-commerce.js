@@ -79,7 +79,8 @@
       const products = previewOnly ? (data.preview_products || []) : assigned;
       const nameFor = (p) => language === "zh" ? p.name_zh || p.name_en || p.name : language === "en" ? p.name_en || p.name : p.name;
       const cards = products.map((p) => {
-        const art = p.image_version ? `<img class="commerce-product-photo" src="/api/live/product-image/${p.id}?v=${p.image_version}" alt="${esc(nameFor(p))}" loading="lazy">` : `<div class="commerce-product-art"><span>${esc(p.brand || "SEOUL SCENT")}</span><small>${language === 'ko' ? '제품 사진 준비 중' : 'Product photo coming soon'}</small></div>`;
+        const gallery=JSON.parse(p.gallery_product_ids_json||'[]').map(id=>products.find(product=>product.id===id)).filter(product=>product?.image_version);
+        const art = gallery.length ? `<div class="commerce-product-photo-group">${gallery.map(product=>`<img src="/api/live/product-image/${product.id}?v=${product.image_version}" alt="${esc(nameFor(product))}" loading="lazy">`).join('')}</div>` : p.image_version ? `<img class="commerce-product-photo" src="/api/live/product-image/${p.id}?v=${p.image_version}" alt="${esc(nameFor(p))}" loading="lazy">` : `<div class="commerce-product-art"><span>${esc(p.brand || "SEOUL SCENT")}</span><small>${language === 'ko' ? '제품 사진 준비 중' : 'Product photo coming soon'}</small></div>`;
         const header = `<div class="commerce-product-body"><small>${esc(p.brand)}</small><h3>${esc(nameFor(p))}</h3>`;
         if (previewOnly) return `<article class="commerce-product commerce-preview-product">${art}${header}${p.volume ? `<p class="commerce-description">${esc(p.volume)}</p>` : ""}<strong>${esc(t.pricePending)}</strong></div></article>`;
         let options = []; try { options = JSON.parse(p.options_json || "[]"); } catch {}

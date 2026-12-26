@@ -40,6 +40,10 @@ test('brand-direct host orders use server tier prices, validate bank name and ex
   const png='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aSAAAAABJRU5ErkJggg==';
   assert.equal((await call('/api/work/admin/live/products/1/sale-details',{brand_direct:true,quantity_tiers:tiers,image_data_url:png},'PATCH')).status,200);
   assert.equal((await app.request('/api/live/product-image/1')).headers.get('content-type'),'image/png');
+  assert.equal((await call('/api/work/admin/live/products/3/sale-details',{brand_direct:true,gallery_product_ids:[1,2]},'PATCH')).status,200);
+  const galleryData=await (await app.request('/api/live/store/abcdefgh1234')).json() as any;
+  assert.deepEqual(JSON.parse(galleryData.products.find((p:any)=>p.id===3).gallery_product_ids_json),[1,2]);
+  assert.equal((await call('/api/work/admin/live/products/3/sale-details',{gallery_product_ids:[999999]},'PATCH')).status,400);
   for(const [quantity,total]of [[1,28050],[2,56100],[3,79200],[4,99000],[5,115500],[6,138600]]){
    const r=await call('/api/live/store/abcdefgh1234/orders',{...body,items:[{product_id:1,quantity}]},'POST',false);assert.equal(r.status,201);assert.equal((await r.json() as any).total_amount,total);
   }
