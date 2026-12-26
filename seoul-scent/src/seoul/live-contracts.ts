@@ -8,7 +8,7 @@ import { deliverEmail, emailConfig } from "./email.js";
 
 type DB = ReturnType<typeof openDb>;
 type App = Hono<{ Variables: { user: User | null } }>;
-const version = "live-host-2026-12-v1";
+const version = "live-host-2026-12-v2-samples10";
 const sealReady = () => existsSync(join(process.cwd(), "documents", "company-seal.png"));
 const sealHash = () => sealReady() ? createHash("sha256").update(readFileSync(join(process.cwd(), "documents", "company-seal.png"))).digest("hex") : "";
 const hash = (value: string) => createHash("sha256").update(value).digest("hex");
@@ -19,7 +19,7 @@ const contractEmail = (name: string, origin: string, payoutDay: number) => {
   const payout = payoutDay === 0 ? "the last day of the following month" : `day ${payoutDay} of the following month`;
   return {
     subject: "[SEOUL SCENT] Your live commerce host agreement and next steps",
-    body: `Hello ${name},\n\nThank you for applying to become a SEOUL SCENT live commerce host. We look forward to working together and achieving great results.\n\nYour 3-month host agreement is ready. Please sign in to review your details, broadcast schedule, and commission terms. The agreement begins on the day you sign. There is no fixed salary; commission starts at 15% of the selling price and may increase to 30% by mutual agreement. Confirmed commissions are settled on ${payout}.\n\nPlease review the agreement and reply to this email within 3 days of receiving it to let us know whether you would like to proceed. If you agree, please sign it using the link below.\n\nWhat happens next\n1. Review and sign your agreement using the link below.\n2. Choose 20 products for your first broadcasts and confirm your sample request. The broadcast guide will be available after you submit your selection.\n3. Our team reviews your selection and asks the suppliers to ship your samples.\n4. Once you receive the samples, go live on the agreed dates and fixed time slots, following the broadcast guide.\n\nReview and sign: ${link}\n\nPlease reply to this email if you have any questions.\nBest regards,\nSEOUL SCENT\nhosannagod@gmail.com`
+    body: `Hello ${name},\n\nThank you for applying to become a SEOUL SCENT live commerce host. We look forward to working together and achieving great results.\n\nYour 3-month host agreement is ready. Please sign in to review your details, broadcast schedule, and commission terms. The agreement begins on the day you sign. There is no fixed salary; commission starts at 15% of the selling price and may increase to 30% by mutual agreement. Confirmed commissions are settled on ${payout}.\n\nPlease review the agreement and reply to this email within 3 days of receiving it to let us know whether you would like to proceed. If you agree, please sign it using the link below.\n\nWhat happens next\n1. Review and sign your agreement using the link below.\n2. Choose 10 products for your first broadcasts and confirm your sample request. The broadcast guide will be available after you submit your selection.\n3. Our team reviews your selection and asks the suppliers to ship your samples.\n4. Once you receive the samples, go live on the agreed dates and fixed time slots, following the broadcast guide.\n\nReview and sign: ${link}\n\nPlease reply to this email if you have any questions.\nBest regards,\nSEOUL SCENT\nhosannagod@gmail.com`
   };
 };
 export function contractDates(signedAt: number) {
@@ -40,7 +40,7 @@ function contractBody(s: any) {
   return `<article class="contract"><div class="eyebrow">SEOUL SCENT · LIVE HOST AGREEMENT · ${version}</div><h1>라이브커머스 호스트 계약서</h1><p class="muted">Live Commerce Host Agreement</p><div class="callout">계약 기간: <b>호스트가 서명한 날부터 3개월 (서명 후 날짜 자동 확정)</b></div>
   <h2>계약 당사자 / Parties</h2><dl><dt>운영사</dt><dd>위세임(WESAME) · SEOUL SCENT<br>대표자 김은총 · 사업자등록번호 292-24-00401<br>경기도 화성시 병점구 효행로 1068, 6층 J213호(병점동, 리더스프라자)</dd><dt>호스트</dt><dd>${esc(s.legal_name)} · ${esc(s.email)}<br>${esc(s.shipping_phone)}<br>주소: ${esc(address)}</dd></dl>
   <h2>방송 조건 / Broadcast schedule</h2><p>합의한 고정 시간대에 주 3회 이상, 회당 최소 3시간 방송합니다. 호스트 방송 채널은 ${esc(s.platform_account)}이며 고정 가능 시간은 ${esc(s.fixed_schedule)}입니다. 일정 변경은 사전 협의합니다.</p><p class="en">At least three sessions per week, three hours each, at mutually agreed fixed times.</p>
-  <h2>제품과 샘플 / Products and samples</h2><p>초기 제품 20개를 신청하고, 운영사가 공급 가능 여부를 확인해 출고 목록을 확정합니다. 제품별 수량과 반환이 불가능할 때 적용할 기준액은 출고 전 별첨으로 합의합니다. 샘플의 제3자 판매·양도는 금지합니다.</p><p class="en">The Host requests 20 products. The confirmed list, quantities and item-specific replacement values must be agreed in an annex before shipment. Samples may not be resold or transferred.</p>
+  <h2>제품과 샘플 / Products and samples</h2><p>초기 샘플 제품 10개를 신청하고, 운영사가 공급 가능 여부를 확인해 출고 목록을 확정합니다. 제품별 수량과 반환이 불가능할 때 적용할 기준액은 출고 전 별첨으로 합의합니다. 샘플의 제3자 판매·양도는 금지합니다.</p><p class="en">The Host requests 10 sample products. The confirmed list, quantities and item-specific replacement values must be agreed in an annex before shipment. Samples may not be resold or transferred.</p>
   <h2>수익 배분 / Commission</h2><p><b>고정급은 없습니다.</b> 호스트 전용 링크를 통한 제품 판매가 기준 수익 배분율은 15%부터 시작하며, 성과와 상호 합의에 따라 최대 30%까지 조정할 수 있습니다. 취소·환불된 거래와 배송비는 수수료 산정에서 제외합니다. 확정 매출은 익월 ${Number(s.payout_day)===0?"말일":`${Number(s.payout_day)}일`}에 정산합니다. 세금 및 원천징수는 관계 법령에 따릅니다.</p><p class="en">There is no fixed salary. Commission starts at 15% of the product selling price through the Host's dedicated link and may rise to 30% by mutual agreement. Cancellations, refunds and shipping charges are excluded. Confirmed sales are settled on ${Number(s.payout_day)===0?"the last day":"day "+Number(s.payout_day)} of the following month, subject to applicable taxes.</p>
   <h2>방송 미이행과 샘플 반환 / Failure to broadcast</h2><p>정당한 사유 없이 합의한 방송을 시작하지 않거나 중단하면 운영사는 사유를 통지하고 시정을 요청합니다. 시정되지 않으면 반환 가능한 샘플을 요청일로부터 14일 이내 반송합니다. 반환할 수 없는 제품은 출고 전 합의한 별첨의 제품별 변상 기준액으로 정산합니다. 배송 지연·제품 하자·운영사 사유 및 불가항력은 호스트 미이행으로 보지 않습니다.</p><p class="en">If the Host fails to broadcast without good reason, the Company gives notice and an opportunity to remedy. Returnable samples must be sent back within 14 days of request. Unreturnable items are settled at values agreed before shipment. Company delays, product defects and force majeure are excluded.</p>
   <h2>콘텐츠와 배송 / Content and fulfilment</h2><p>호스트는 사실에 맞는 제품 정보와 필요한 광고 표시를 사용합니다. 구매자는 호스트 전용 링크로 주문하며, 운영사는 주문을 취합하고 브랜드사가 구매자에게 직접 배송합니다. 콘텐츠의 2차 이용은 별도 서면 합의가 필요합니다.</p><p class="en">The Host uses accurate claims and required ad disclosures. Orders are collected centrally and fulfilled directly by brands. Reuse of the Host's content requires separate written agreement.</p>
@@ -76,6 +76,16 @@ export function initializeLiveContracts(db: DB) {
     if (!columns.has(name)) db.exec(`ALTER TABLE live_host_contracts ADD COLUMN ${name} TEXT NOT NULL DEFAULT ''`);
 }
 export function registerLiveContracts(app: App, db: DB) {
+  // Update only unsigned documents. Signed snapshots and their hashes remain immutable.
+  db.transaction(()=>{
+    const rows=db.prepare("SELECT applicant_id,document_html,email_id FROM live_host_contracts WHERE signed_at=0 AND terms_version='live-host-2026-12-v1'").all() as any[];
+    for(const row of rows){
+      const html=row.document_html.replaceAll('초기 제품 20개를 신청하고','초기 샘플 제품 10개를 신청하고').replaceAll('The Host requests 20 products.','The Host requests 10 sample products.').replaceAll('live-host-2026-12-v1',version);
+      db.prepare("UPDATE live_host_contracts SET document_html=?,document_hash=?,terms_version=? WHERE applicant_id=? AND signed_at=0").run(html,hash(html),version,row.applicant_id);
+      db.prepare("UPDATE broadcast_email_outbox SET body=replace(body,'Choose 20 products','Choose 10 products') WHERE id=? AND status='pending'").run(row.email_id);
+    }
+    db.prepare("UPDATE live_host_email_outbox SET body=replace(replace(body,'초기에는 20개 제품부터 시작합니다.','초기 샘플은 10개 제품을 지원합니다.'),'The initial allocation starts with 20 products.','The initial sample allocation is 10 products.') WHERE status='pending'").run();
+  })();
   const admin = (c: any) => c.get("user")?.role === "admin";
   const forbidden = (c: any) => c.get("user") ? c.json({error:"접근 권한이 없습니다."},403) : c.redirect("/login");
   const list = () => db.prepare(`SELECT a.id,a.legal_name,a.email,a.postal_code,a.shipping_address,a.address_detail,a.fixed_schedule,a.platform,a.channel_url,

@@ -46,7 +46,7 @@ function emailHtml(text: string, primary?: { url: string; label: string }, liveH
       return `<!doctype html><html><body><div style="font-family:Arial,sans-serif;line-height:1.6;color:#1f312b">${render(korean)}${action("선별자 정보 입력하기 / Complete host details")}<hr style="border:0;border-top:1px solid #d9e2d9;margin:28px 0">${render(english)}${action("Complete host details / 선별자 정보 입력하기")}</div></body></html>`;
     }
   }
-  const hostProcessImage = heroUrl?.includes("/live-host-process-en.png");
+  const hostProcessImage = /\/live-host-process-(?:10-)?en\.png$/.test(heroUrl || "");
   const heroAlt = hostProcessImage
     ? "From contract signing to your first live broadcast: six-step process"
     : "Seoul Scent K-beauty campaigns";
@@ -365,7 +365,7 @@ export async function deliverEmail(row: any, env: Env, request: Fetch = fetch) {
         subject: row.subject,
         textContent: text,
         htmlContent: (row.broadcast && row.html_body) || emailHtml(text, primary, row.live === true,
-          String(row.event_key).startsWith("live-host-contract:") ? `${config.origin}/assets/live-host-process-en.png` :
+          String(row.event_key).startsWith("live-host-contract:") ? `${config.origin}/assets/${row.body.includes("Choose 10 products")?"live-host-process-10-en.png":"live-host-process-en.png"}` :
           String(row.event_key).startsWith("new-campaigns-2026-12:") ? "https://raw.githubusercontent.com/hosannagod/ygsc-beauty/97be428f2c8cb43a0d69cbe91200e71519740dd3/seoul-scent/public/assets/seoul-scent-new-campaigns-dec-2026.jpg" : undefined),
       }),
     }),

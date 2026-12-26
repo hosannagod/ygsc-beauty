@@ -195,7 +195,7 @@ export function registerLiveCatalog(app: App, db: DB) {
   app.get("/api/work/admin/live/samples", (c) => {
     if (!admin(c)) return fail(c,"접근 권한이 없습니다.",403);
     return c.json({
-      hosts: db.prepare("SELECT id,name,email,legal_name,status FROM live_host_applicants WHERE status='info_submitted' ORDER BY name COLLATE NOCASE").all(),
+      hosts: db.prepare("SELECT a.id,a.name,a.email,a.legal_name,a.status,CASE WHEN EXISTS(SELECT 1 FROM live_host_contracts ct WHERE ct.applicant_id=a.id AND ct.signed_at>0 AND ct.terms_version='live-host-2026-12-v1') THEN 20 ELSE 10 END AS sample_limit FROM live_host_applicants a WHERE a.status='info_submitted' ORDER BY a.name COLLATE NOCASE").all(),
       assignments: db.prepare(`SELECT a.applicant_id,a.product_id,a.status,a.updated_at FROM live_sample_assignments a
         JOIN live_host_applicants h ON h.id=a.applicant_id WHERE h.status='info_submitted' ORDER BY a.applicant_id,a.product_id`).all(),
     });
@@ -208,6 +208,8 @@ export function registerLiveCatalog(app: App, db: DB) {
     if (ids.length!==b.product_ids.length) return fail(c,"중복 제품을 제거해 주세요.");
     const host=db.prepare("SELECT status FROM live_host_applicants WHERE id=?").get(hostId) as {status:string}|undefined;
     if (host?.status!=="info_submitted") return fail(c,"정보 입력이 완료된 호스트만 배정할 수 있습니다.",409);
+    const legacy=db.prepare("SELECT 1 FROM live_host_contracts WHERE applicant_id=? AND signed_at>0 AND terms_version='live-host-2026-12-v1'").get(hostId);
+    if(ids.length>(legacy?20:10)) return fail(c,`이 호스트의 샘플 지원은 ${legacy?20:10}개까지입니다.`);
     const now=Date.now();
     try {
       db.transaction(() => {
