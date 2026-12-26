@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { openDb, hashPassword } from "../src/seoul/db.js";
+import { deliverEmail } from "../src/seoul/email.js";
 import { createApp } from "../src/seoul/app.js";
 
 test("targeted email verifies recipients, excludes blocked accounts, and queues only once", async () => {
@@ -41,6 +42,15 @@ test("targeted email verifies recipients, excludes blocked accounts, and queues 
     assert.equal((await send({ user_ids: [2], expected_emails: ["creator@example.com"], dry_run: false, expected_count: 1 })).status, 409);
     const rows = db.prepare("SELECT user_id,recipient,status FROM broadcast_email_outbox").all() as any[];
     assert.deepEqual(rows, [{ user_id: 2, recipient: "creator@example.com", status: "pending" }]);
+    const html = '<html><body><p>Personal host shop guide.</p><img src="https://seoul-scent.onrender.com/assets/live-shop-order-process-en.png" alt="Order guide"></body></html>';
+    assert.equal((await send({batch_key:"html-invalid-test",user_ids:[2],expected_emails:["creator@example.com"],html_body:'<script>alert(1)</script>',dry_run:false,expected_count:1})).status,400);
+    assert.equal((await send({batch_key:"html-host-test",user_ids:[2],expected_emails:["creator@example.com"],html_body:html,dry_run:false,expected_count:1})).status,200);
+    const htmlRow = db.prepare("SELECT * FROM broadcast_email_outbox WHERE event_key='targeted:html-host-test:2'").get() as any;
+    assert.equal(htmlRow.html_body,html);
+    let sent:any;
+    await deliverEmail({...htmlRow,broadcast:true},process.env,async (_url, options) => {sent=JSON.parse(String(options?.body));return new Response(JSON.stringify({messageId:'verified-test-id'}),{status:201});});
+    assert.equal(sent.htmlContent,html);
+    assert.equal(sent.to[0].email,'creator@example.com');
     const tomorrow = Date.now() + 86400_000;
     const scheduled = await send({ batch_key: "test-tomorrow-2026", user_ids: [2], expected_emails: ["creator@example.com"], dry_run: false, expected_count: 1, scheduled_at: tomorrow });
     assert.equal(scheduled.status, 200);

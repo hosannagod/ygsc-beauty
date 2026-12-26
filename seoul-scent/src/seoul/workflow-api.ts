@@ -1848,6 +1848,9 @@ export function registerWorkflow(
       if (new Set(ids).size !== ids.length) fail("발송 대상이 중복되었습니다.");
       const subject = text(b.subject, "제목", 5, 180);
       const message = text(b.body, "본문", 20, 12000);
+      const htmlBody = b.html_body === undefined ? "" : text(b.html_body, "HTML 본문", 20, 200000);
+      if (htmlBody && (/<\s*(script|iframe|object|embed|form)\b/i.test(htmlBody) || /\bon[a-z]+\s*=/i.test(htmlBody) || /(?:javascript|data):/i.test(htmlBody)))
+        fail("HTML 본문에는 안전한 서식과 HTTPS 이미지 링크만 사용할 수 있습니다.");
       const recipients = ids.map((userId: number) => {
         const row = db.prepare(`SELECT u.id,u.email FROM users u
           WHERE u.id=? AND u.role='influencer' AND u.suspended_at=0
@@ -1869,14 +1872,14 @@ export function registerWorkflow(
       if (!Number.isSafeInteger(scheduledAt) || scheduledAt < now - 60_000 || scheduledAt > now + 7 * 86400_000)
         fail("발송 예약 시간은 현재부터 7일 이내여야 합니다.");
       if (b.dry_run !== false)
-        return c.json({ count: recipients.length, recipients, existing, subject, body: message, scheduled_at: scheduledAt });
+        return c.json({ count: recipients.length, recipients, existing, subject, body: message, html_body: htmlBody, scheduled_at: scheduledAt });
       if (integer(b.expected_count, "발송 대상 인원", 1, 100) !== recipients.length || existing)
         fail("발송 대상이 변경되었거나 이미 예약되었습니다.", 409);
       db.transaction(() => {
-        const insert = db.prepare(`INSERT INTO broadcast_email_outbox(user_id,event_key,recipient,subject,body,next_attempt,created_at)
-          VALUES(?,?,?,?,?,?,?)`);
+        const insert = db.prepare(`INSERT INTO broadcast_email_outbox(user_id,event_key,recipient,subject,body,html_body,next_attempt,created_at)
+          VALUES(?,?,?,?,?,?,?,?)`);
         for (const row of recipients)
-          insert.run(row.id, `${prefix}${row.id}`, row.email, subject, message, scheduledAt, now);
+          insert.run(row.id, `${prefix}${row.id}`, row.email, subject, message, htmlBody, scheduledAt, now);
         db.prepare("INSERT INTO admin_audit(actor_id,action,note,created_at) VALUES(?,'targeted_email',?,?)")
           .run(admin.id, JSON.stringify({ batch_key: batchKey, user_ids: ids, count: recipients.length, scheduled_at: scheduledAt }), now);
       })();
@@ -1909,7 +1912,7 @@ export function registerWorkflow(
         fail("운영자 계정만 조회할 수 있습니다.", 403);
       const batchKey = text(c.req.param("batchKey"), "발송 키", 8, 80);
       if (!/^[a-z0-9-]+$/.test(batchKey)) fail("발송 키 형식을 확인해 주세요.");
-      const recipients = db.prepare("SELECT user_id,recipient,status,last_error FROM broadcast_email_outbox WHERE event_key LIKE ? ORDER BY id")
+      const recipients = db.prepare("SELECT user_id,recipient,status,last_error,provider_id,sent_at FROM broadcast_email_outbox WHERE event_key LIKE ? ORDER BY id")
         .all(`targeted:${batchKey}:%`);
       return c.json({ batch_key: batchKey, recipients });
     }),

@@ -364,7 +364,7 @@ export async function deliverEmail(row: any, env: Env, request: Fetch = fetch) {
         ...(config.replyTo ? { replyTo: { email: config.replyTo } } : {}),
         subject: row.subject,
         textContent: text,
-        htmlContent: emailHtml(text, primary, row.live === true,
+        htmlContent: (row.broadcast && row.html_body) || emailHtml(text, primary, row.live === true,
           String(row.event_key).startsWith("live-host-contract:") ? `${config.origin}/assets/live-host-process-en.png` :
           String(row.event_key).startsWith("new-campaigns-2026-12:") ? "https://raw.githubusercontent.com/hosannagod/ygsc-beauty/97be428f2c8cb43a0d69cbe91200e71519740dd3/seoul-scent/public/assets/seoul-scent-new-campaigns-dec-2026.jpg" : undefined),
       }),

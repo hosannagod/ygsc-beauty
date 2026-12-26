@@ -221,6 +221,8 @@ export function initializeWorkflow(db: ReturnType<typeof openDb>) {
   CREATE TABLE IF NOT EXISTS broadcast_email_attempts (
     id INTEGER PRIMARY KEY,email_id INTEGER NOT NULL REFERENCES broadcast_email_outbox(id) ON DELETE CASCADE,created_at INTEGER NOT NULL
   ); CREATE INDEX IF NOT EXISTS broadcast_email_attempts_time ON broadcast_email_attempts(created_at);`);
+  if (!(db.prepare("PRAGMA table_info(broadcast_email_outbox)").all() as {name:string}[]).some(column => column.name === "html_body"))
+    db.exec("ALTER TABLE broadcast_email_outbox ADD COLUMN html_body TEXT NOT NULL DEFAULT ''");
   db.transaction(() => {
     if (!db.prepare("SELECT 1 FROM schema_version WHERE version=17").get()) {
       db.exec(`UPDATE email_outbox SET status='failed',last_error='replaced_by_campaign_summary'
