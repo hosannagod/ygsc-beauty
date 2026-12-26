@@ -206,8 +206,8 @@ export function registerLiveCommerce(app: App, db: DB) {
     const value = (key: string, max: number) => typeof b?.[key] === "string" ? b[key].trim().slice(0, max) : "";
     const keys = ["shipping_ko", "shipping_en", "shipping_zh", "returns_ko", "returns_en", "returns_zh"];
     const values = keys.map((key) => value(key, 2000)), phone = value("support_phone", 50);
-    if (values.some((item) => item.length < 10) || !/^[+\d\s()-]{8,25}$/.test(phone))
-      return fail(c, "한·영·중 배송 및 반품 조건과 고객센터 전화번호를 입력해 주세요.");
+    if (values.some((item) => item.length < 10) || (phone && !/^[+\d\s()-]{8,25}$/.test(phone)))
+      return fail(c, "한·영·중 배송 및 반품 조건을 입력해 주세요. 문의는 hosannagod@gmail.com으로 접수합니다.");
     db.prepare(`UPDATE live_checkout_settings SET support_phone=?,shipping_ko=?,shipping_en=?,shipping_zh=?,returns_ko=?,returns_en=?,returns_zh=?,updated_at=? WHERE id=1`)
       .run(phone,...values,Date.now());
     return c.json({ success: true });
@@ -305,8 +305,8 @@ export function registerLiveCommerce(app: App, db: DB) {
       return fail(c, "수익 쉐어는 15~30%이고 상태는 초안·운영·중지 중 하나여야 합니다.");
     if (status === "active") {
       const settings = db.prepare("SELECT * FROM live_checkout_settings WHERE id=1").get() as Record<string, string>;
-      if (!["support_phone","shipping_ko","shipping_en","shipping_zh","returns_ko","returns_en","returns_zh"].every((key) => settings[key]))
-        return fail(c, "고객센터 전화번호와 한·영·중 배송·반품 조건을 먼저 등록해 주세요.", 409);
+      if (!["shipping_ko","shipping_en","shipping_zh","returns_ko","returns_en","returns_zh"].every((key) => settings[key]))
+        return fail(c, "한·영·중 배송·반품 조건을 먼저 등록해 주세요.", 409);
       const ready = db.prepare(`SELECT COUNT(*) AS count FROM live_storefront_products sp JOIN live_products p ON p.id=sp.product_id
         WHERE sp.storefront_id=? AND p.status='available' AND p.live_price>0 AND (p.stock_qty>0 OR p.brand_direct=1) AND p.shipping_fee>=0 AND p.supplier_id IS NOT NULL`).get(storefrontId) as { count: number };
       if (!ready.count) return fail(c, "공급사·판매가·재고·배송비가 확인된 상품을 먼저 배정해 주세요.", 409);
@@ -342,7 +342,7 @@ export function registerLiveCommerce(app: App, db: DB) {
       WHERE sp.storefront_id=? AND p.status='available' AND p.live_price>0 AND (p.stock_qty>0 OR p.brand_direct=1) AND p.shipping_fee>=0 AND p.supplier_id IS NOT NULL ORDER BY p.brand,p.name`).all(storefront.id);
     const previewProducts = db.prepare(`SELECT p.id,p.brand,p.name,p.name_en,p.name_zh,p.volume FROM live_preview_products pp
       JOIN live_products p ON p.id=pp.product_id ORDER BY pp.sort_order`).all();
-    const settings = db.prepare("SELECT support_phone,shipping_ko,shipping_en,shipping_zh,returns_ko,returns_en,returns_zh FROM live_checkout_settings WHERE id=1").get();
+    const settings = db.prepare("SELECT shipping_ko,shipping_en,shipping_zh,returns_ko,returns_en,returns_zh FROM live_checkout_settings WHERE id=1").get();
     return c.json({ storefront: { ref_code: storefront.ref_code, short_code: storefront.short_code, status: storefront.status, host_name: storefront.host_name, platform: storefront.platform, has_avatar: Boolean(storefront.has_avatar) }, products, preview_products: previewProducts, checkout_ready: storefront.status === "active" && products.length > 0, payment_method: "bank_transfer", checkout_settings: settings });
   });
   app.get("/s/:ref", (c) => /^[A-Za-z0-9_-]{12}$/.test(c.req.param("ref")) && db.prepare("SELECT 1 FROM live_storefronts WHERE short_code=?").get(c.req.param("ref")) ? c.html(shopPage(c.req.param("ref"))) : c.notFound());
@@ -406,8 +406,8 @@ export function registerLiveCommerce(app: App, db: DB) {
     const recipient = field("recipient_name", 100), phone = field("recipient_phone", 50), email = field("recipient_email", 254);
     const postal = field("postal_code", 15), address = field("address", 300), detail = field("address_detail", 150), depositor = field("depositor_name", 100);
     if (!requested.length || requested.length > 20 || !recipient || !/^[+\d\s()-]{8,25}$/.test(phone) ||
-      !/^[0-9-]{5,15}$/.test(postal) || !address || !depositor || (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) || b.agreed !== true)
-      return fail(c, "수령인·연락처·주소·입금자명과 주문 동의를 확인해 주세요.");
+      !/^[0-9-]{5,15}$/.test(postal) || !address || !depositor || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || b.agreed !== true)
+      return fail(c, "수령인·연락처·이메일·주소·입금자명과 주문 동의를 확인해 주세요. / Please check your recipient, phone, email, address, depositor name and consent.");
     const buyer = field("buyer_name",100) || recipient;
     if (buyer !== depositor) return fail(c, "입금자명과 주문자명은 같아야 합니다. / The depositor name must match the buyer name.");
     const store = db.prepare("SELECT id,status,commission_bps FROM live_storefronts WHERE short_code=?").get(ref) as { id: number; status: string; commission_bps: number } | undefined;

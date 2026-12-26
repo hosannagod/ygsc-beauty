@@ -117,13 +117,13 @@ test("bank transfer order stays unpaid until an admin matches the bank transacti
     const admin = (path: string, method = "GET", body?: object) => app.request(path, { method, headers: { Cookie: cookie, ...(body ? { "Content-Type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined });
     const created = (await (await admin("/api/work/admin/live/storefronts/setup", "POST", {})).json() as any).created[0];
     const base = created.public_url.replace("/s/", "/api/live/store/");
-    const orderBody = { product_id: 1, quantity: 2, recipient_name: "Test Buyer", recipient_phone: "01012345678", postal_code: "12345", address: "Test street", depositor_name: "Test Buyer", agreed: true };
+    const orderBody = { product_id: 1, quantity: 2, recipient_name: "Test Buyer", recipient_phone: "01012345678", recipient_email: "buyer@example.com", postal_code: "12345", address: "Test street", depositor_name: "Test Buyer", agreed: true };
     const place = (body: object) => app.request(`${base}/orders`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
     assert.equal((await place(orderBody)).status, 409);
     assert.equal((await admin(`/api/work/admin/live/storefronts/${created.id}/products`, "PUT", { product_ids: [1] })).status, 200);
     assert.equal((await admin(`/api/work/admin/live/storefronts/${created.id}`, "PATCH", { status: "active", commission_rate: 15 })).status, 409);
     assert.equal((await admin("/api/work/admin/live/checkout-settings", "PUT", {
-      support_phone: "01012345678", shipping_ko: "국내 배송은 주문 후 진행합니다.", shipping_en: "Domestic shipping after order confirmation.", shipping_zh: "订单确认后安排韩国国内配送。",
+      support_phone: "", shipping_ko: "국내 배송은 주문 후 진행합니다.", shipping_en: "Domestic shipping after order confirmation.", shipping_zh: "订单确认后安排韩国国内配送。",
       returns_ko: "반품과 교환은 고객센터로 문의해 주세요.", returns_en: "Contact support about returns and exchanges.", returns_zh: "退换货请联系客服咨询。",
     })).status, 200);
     assert.equal((await admin(`/api/work/admin/live/storefronts/${created.id}`, "PATCH", { status: "active", commission_rate: 15 })).status, 200);
@@ -223,7 +223,7 @@ test("real cart makes one bank order with multiple supplier line items", async (
     })).status,200);
     assert.equal((await admin(`/api/work/admin/live/storefronts/${created.id}`,"PATCH",{status:"active",commission_rate:15})).status,200);
     const base = created.public_url.replace("/s/","/api/live/store/");
-    const body = { items:[{product_id:1,quantity:2},{product_id:2,quantity:1},{product_id:3,quantity:1}],recipient_name:"Buyer",recipient_phone:"01012345678",postal_code:"12345",address:"Test street",depositor_name:"Buyer",agreed:true };
+    const body = { items:[{product_id:1,quantity:2},{product_id:2,quantity:1},{product_id:3,quantity:1}],recipient_name:"Buyer",recipient_phone:"01012345678",recipient_email:"buyer@example.com",postal_code:"12345",address:"Test street",depositor_name:"Buyer",agreed:true };
     const place = (input: object) => app.request(`${base}/orders`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(input)});
     assert.equal((await place({...body,items:[body.items[0],body.items[0]]})).status,400);
     const response = await place(body);

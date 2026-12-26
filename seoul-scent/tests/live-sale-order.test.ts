@@ -18,7 +18,8 @@ test('brand-direct host orders use server tier prices, validate bank name and ex
    db.prepare(`INSERT INTO live_products(id,source_key,supplier_id,name,name_en,brand,status,live_price,shipping_fee,stock_qty,brand_direct,quantity_tiers_json,created_at,updated_at) VALUES(?,?,?,?,?,?,'available',?,0,NULL,1,?,?,?)`).run(id,'sale:'+id,id,name,name,name,price,id===1?JSON.stringify(tiers):'[]',now,now);
    db.prepare('INSERT INTO live_storefront_products(storefront_id,product_id) VALUES(1,?)').run(id);
   }
-  const body={items:[{product_id:1,quantity:5},{product_id:2,quantity:1},{product_id:3,quantity:1}],buyer_name:'Buyer',recipient_name:'Recipient',depositor_name:'Buyer',recipient_phone:'01012345678',postal_code:'12345',address:'Test address',shipping_consent:true,agreed:true};
+  const body={items:[{product_id:1,quantity:5},{product_id:2,quantity:1},{product_id:3,quantity:1}],buyer_name:'Buyer',recipient_name:'Recipient',depositor_name:'Buyer',recipient_phone:'01012345678',recipient_email:'buyer@example.com',postal_code:'12345',address:'Test address',shipping_consent:true,agreed:true};
+  assert.equal((await call('/api/live/store/abcdefgh1234/orders',{...body,recipient_email:''},'POST',false)).status,400);
   assert.equal((await call('/api/live/store/abcdefgh1234/orders',{...body,depositor_name:'Someone else'},'POST',false)).status,400);
   assert.equal((await call('/api/live/store/abcdefgh1234/orders',{...body,shipping_consent:false},'POST',false)).status,400);
   const response=await call('/api/live/store/abcdefgh1234/orders',{...body,total_amount:1,unit_price:1},'POST',false);assert.equal(response.status,201);
