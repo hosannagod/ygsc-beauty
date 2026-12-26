@@ -26,6 +26,10 @@ test('brand-direct host orders use server tier prices, validate bank name and ex
   const result=await response.json() as any;assert.equal(result.total_amount,182450);
   const order=db.prepare('SELECT * FROM live_orders').get() as any;assert.equal(order.storefront_id,1);assert.equal(order.buyer_name,'Buyer');assert.equal(order.payment_status,'pending');
   const items=db.prepare('SELECT * FROM live_order_items ORDER BY product_id').all() as any[];assert.equal(items[0].unit_price,23100);
+  const listPath='/api/work/admin/live/shipping-list?supplier_id=1';
+  assert.equal((await call(listPath,undefined,'GET',false)).status,403);
+  assert.equal((await call('/api/work/admin/live/shipping-list?supplier_id=99999',undefined,'GET')).status,404);
+  assert.equal((await (await call(listPath,undefined,'GET')).json() as any).rows.length,0);
   const shipPath=`/api/work/admin/live/orders/${order.id}/items/${items[0].id}/shipping`;
   const shipping={status:'shipped',carrier:'CJ',tracking_number:'123456789'};
   assert.equal((await call(shipPath,shipping,'PATCH')).status,409);
@@ -37,6 +41,18 @@ test('brand-direct host orders use server tier prices, validate bank name and ex
   assert.equal((db.prepare('SELECT fulfillment_status FROM live_orders WHERE id=?').get(order.id) as any).fulfillment_status,'preparing');
   const exported=await call('/api/work/admin/live/orders.xlsx?payment_status=paid&supplier_id=1',undefined,'GET');assert.equal(exported.status,200);
   const book=new ExcelJS.Workbook();await book.xlsx.load(Buffer.from(await exported.arrayBuffer()) as any);assert.equal(book.worksheets[0].rowCount,2);
+  const shippingPreview=await (await call(listPath,undefined,'GET')).json() as any;
+  assert.equal(shippingPreview.supplier.name,'LUREN');
+  assert.deepEqual(shippingPreview.summary,{orders:1,items:1,quantity:5});
+  assert.equal(shippingPreview.rows[0].product_name,'Renew Active');
+  assert.equal(shippingPreview.rows[0].tracking_number,'123456789');
+  assert.equal(shippingPreview.rows[0].recipient_name,'Recipient');
+  assert.equal('bank_reference' in shippingPreview.rows[0],false);
+  assert.equal('recipient_email' in shippingPreview.rows[0],false);
+  assert.equal(book.worksheets[0].getRow(2).getCell(5).value,shippingPreview.rows[0].product_name);
+  assert.equal(book.worksheets[0].getRow(2).getCell(8).value,shippingPreview.rows[0].item_amount);
+  const otherBrand=await (await call('/api/work/admin/live/shipping-list?supplier_id=2',undefined,'GET')).json() as any;
+  assert.equal(otherBrand.rows.length,1);assert.equal(otherBrand.rows[0].product_name,'EXOIN');
   const publicData=await (await app.request('/api/live/store/abcdefgh1234')).json() as any;assert.equal(publicData.products.length,3);assert.equal('supply_price' in publicData.products[0],false);
   const png='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aSAAAAABJRU5ErkJggg==';
   assert.equal((await call('/api/work/admin/live/products/1/sale-details',{brand_direct:true,quantity_tiers:tiers,image_data_url:png},'PATCH')).status,200);
@@ -48,6 +64,7 @@ test('brand-direct host orders use server tier prices, validate bank name and ex
   for(const [quantity,total]of [[1,28050],[2,56100],[3,79200],[4,99000],[5,115500],[6,138600]]){
    const r=await call('/api/live/store/abcdefgh1234/orders',{...body,items:[{product_id:1,quantity}]},'POST',false);assert.equal(r.status,201);assert.equal((await r.json() as any).total_amount,total);
   }
+  assert.equal((await (await call(listPath,undefined,'GET')).json() as any).rows.length,1); // six subsequent pending orders stay excluded
   for(const id of [4,5,6,7]){
    db.prepare(`INSERT INTO live_products(id,source_key,supplier_id,name,brand,status,live_price,shipping_fee,brand_direct,bundle_components_json,created_at,updated_at) VALUES(?,?,3,?,'AELURI','available',?,0,1,?,?,?)`).run(id,'ael:'+id,'Aeluri '+id,id===7?71500:31200,id===7?'[4,5,6]':'[]',now,now);
    db.prepare('INSERT INTO live_storefront_products(storefront_id,product_id) VALUES(1,?)').run(id);

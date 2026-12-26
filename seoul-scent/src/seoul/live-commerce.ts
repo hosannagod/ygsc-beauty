@@ -672,22 +672,48 @@ export function registerLiveCommerce(app: App, db: DB) {
     })();
     return changed ? c.json({ success: true }) : fail(c, "정산 가능한 배송 완료 전 주문이거나 이미 정산 기록된 주문입니다.", 409);
   });
+  const shippingColumns = ["주문번호","주문일시","호스트","공급사","상품","옵션","수량","상품 금액","수령인","연락처","우편번호","주소","상세주소","배송상태","택배사","송장번호"];
+  const brandShippingList = (supplierId:number) => {
+    const supplier = db.prepare("SELECT id,name FROM live_suppliers WHERE id=?").get(supplierId);
+    if(!supplier) return null;
+    const rows = db.prepare(`SELECT o.order_code,o.created_at,h.name AS host_name,su.name AS supplier_name,
+      i.product_name,i.option_name,i.quantity,i.unit_price*i.quantity AS item_amount,
+      o.recipient_name,o.recipient_phone,o.postal_code,o.address,o.address_detail,i.fulfillment_status,
+      COALESCE(NULLIF(i.carrier,''),o.carrier) AS carrier,COALESCE(NULLIF(i.tracking_number,''),o.tracking_number) AS tracking_number
+      FROM live_order_items i JOIN live_orders o ON o.id=i.order_id
+      JOIN live_storefronts s ON s.id=o.storefront_id JOIN live_host_applicants h ON h.id=s.applicant_id
+      JOIN live_suppliers su ON su.id=i.supplier_id
+      WHERE i.supplier_id=? AND o.payment_status='paid' ORDER BY o.id DESC,i.id`).all(supplierId) as any[];
+    return {supplier,rows,summary:{orders:new Set(rows.map(row=>row.order_code)).size,items:rows.length,quantity:rows.reduce((sum,row)=>sum+row.quantity,0)}};
+  };
+  app.get("/api/work/admin/live/shipping-list",c=>{
+    if(!admin(c)) return fail(c,"접근 권한이 없습니다.",403);
+    const list=brandShippingList(id(c.req.query("supplier_id")));
+    if(!list) return fail(c,"브랜드를 찾을 수 없습니다.",404);
+    c.header("Cache-Control","private, no-store");return c.json(list);
+  });
   app.get("/api/work/admin/live/orders.xlsx", async (c) => {
     if (!admin(c)) return fail(c, "접근 권한이 없습니다.", 403);
+    if(c.req.query("supplier_id") !== undefined){
+      const list=brandShippingList(id(c.req.query("supplier_id")));
+      if(!list) return fail(c,"브랜드를 찾을 수 없습니다.",404);
+      const workbook=new ExcelJS.Workbook(),sheet=workbook.addWorksheet("Brand Shipping");
+      sheet.columns=shippingColumns.map(header=>({header,width:20}));
+      for(const row of list.rows)sheet.addRow([row.order_code,new Date(row.created_at).toISOString(),row.host_name,row.supplier_name,row.product_name,row.option_name,row.quantity,row.item_amount,row.recipient_name,row.recipient_phone,row.postal_code,row.address,row.address_detail,row.fulfillment_status,row.carrier,row.tracking_number]);
+      const buffer=await workbook.xlsx.writeBuffer();
+      return new Response(buffer as any,{headers:{"Content-Type":"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet","Content-Disposition":"attachment; filename=seoul-scent-brand-shipping.xlsx","Cache-Control":"private, no-store"}});
+    }
     const rows = db.prepare(`SELECT o.*,h.name AS host_name,s.ref_code,p.brand,su.name AS supplier_name,pay.bank_reference
       FROM live_orders o JOIN live_storefronts s ON s.id=o.storefront_id
       JOIN live_host_applicants h ON h.id=s.applicant_id JOIN live_products p ON p.id=o.product_id
       LEFT JOIN live_suppliers su ON su.id=p.supplier_id LEFT JOIN live_payments pay ON pay.order_id=o.id AND pay.provider='manual_bank'
       WHERE (?='' OR o.payment_status=?) ORDER BY o.id DESC`).all(c.req.query("payment_status") || "",c.req.query("payment_status") || "") as any[];
-    const supplierFilter=Number(c.req.query("supplier_id")) || 0;
     const workbook = new ExcelJS.Workbook(), sheet = workbook.addWorksheet("Live Orders");
     sheet.columns = ["주문번호","주문일시","호스트","판매코드","공급사","브랜드","상품","옵션","수량","품목 금액","배송비","주문 총액","결제상태","배송상태","수령인","입금자명","은행 거래 참조","연락처","이메일","우편번호","주소","상세주소","택배사","송장번호","호스트 수수료","정산일시"].map((header) => ({ header, width: 18 }));
-    if(supplierFilter)sheet.columns=["주문번호","주문일시","호스트","공급사","상품","옵션","수량","상품 금액","수령인","연락처","우편번호","주소","상세주소","배송상태","택배사","송장번호"].map(header=>({header,width:20}));
     const linesForOrder = db.prepare(`SELECT i.*,p.brand,su.name AS supplier_name FROM live_order_items i
       JOIN live_products p ON p.id=i.product_id LEFT JOIN live_suppliers su ON su.id=i.supplier_id WHERE i.order_id=? ORDER BY i.id`);
     for (const row of rows) {
-      const items = (linesForOrder.all(row.id) as any[]).filter(item=>!supplierFilter||item.supplier_id===supplierFilter);
-      if(supplierFilter){for(const item of items)sheet.addRow([row.order_code,new Date(row.created_at).toISOString(),row.host_name,item.supplier_name,item.product_name,item.option_name,item.quantity,item.unit_price*item.quantity,row.recipient_name,row.recipient_phone,row.postal_code,row.address,row.address_detail,item.fulfillment_status,item.carrier||row.carrier,item.tracking_number||row.tracking_number]);continue;}
+      const items = linesForOrder.all(row.id) as any[];
       for (const [index,item] of items.entries()) sheet.addRow([row.order_code,new Date(row.created_at).toISOString(),row.host_name,row.ref_code,item.supplier_name,item.brand,item.product_name,item.option_name,item.quantity,item.unit_price*item.quantity,index===0?row.shipping_fee:"",index===0?row.total_amount:"",row.payment_status,row.fulfillment_status,row.recipient_name,row.depositor_name,row.bank_reference,row.recipient_phone,row.recipient_email,row.postal_code,row.address,row.address_detail,item.carrier || row.carrier,item.tracking_number || row.tracking_number,index===0?Math.floor((row.total_amount-row.shipping_fee)*row.commission_bps/10000):"",row.settled_at ? new Date(row.settled_at).toISOString() : ""]);
     }
     const buffer = await workbook.xlsx.writeBuffer();
