@@ -91,6 +91,8 @@ export function initializeWorkflow(db: ReturnType<typeof openDb>) {
       db.exec(
         "ALTER TABLE campaigns ADD COLUMN is_draft INTEGER NOT NULL DEFAULT 0 CHECK(is_draft IN (0,1))",
       );
+    if (!cols.some((c) => c.name === "application_quota_exempt"))
+      db.exec("ALTER TABLE campaigns ADD COLUMN application_quota_exempt INTEGER NOT NULL DEFAULT 0 CHECK(application_quota_exempt IN (0,1))");
     if (!cols.some((c) => c.name === "selection_finalized_at"))
       db.exec("ALTER TABLE campaigns ADD COLUMN selection_finalized_at INTEGER NOT NULL DEFAULT 0");
     if (!cols.some((c) => c.name === "import_key"))

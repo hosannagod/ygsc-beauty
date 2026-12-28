@@ -497,6 +497,17 @@ export function registerWorkflow(
       return c.json({ success: true });
     }),
   );
+  app.put("/api/work/admin/campaigns/:id/application-quota-exemption",wrap(async c=>{
+    const admin=role(c,"admin"),b=await body(c),campaign=campaignFor(db,id(c),admin,true);
+    if(typeof b.enabled!=="boolean")fail("신청 한도 예외 여부를 확인해 주세요.");
+    if(b.enabled&&(campaign.is_draft||campaign.status!=="recruiting"||campaign.recruit_due<=Date.now()))
+      fail("모집 기간이 남은 공개 캠페인만 예외를 적용할 수 있습니다.",409);
+    db.transaction(()=>{
+      db.prepare("UPDATE campaigns SET application_quota_exempt=? WHERE id=?").run(b.enabled?1:0,campaign.id);
+      db.prepare("INSERT INTO admin_audit(actor_id,action,note,created_at) VALUES(?,'campaign_quota_exemption',?,?)")
+        .run(admin.id,JSON.stringify({campaign_id:campaign.id,previous:campaign.application_quota_exempt,enabled:b.enabled,recruit_due:campaign.recruit_due}),Date.now());
+    })();return c.json({campaign_id:campaign.id,application_quota_exempt:b.enabled,recruit_due:campaign.recruit_due});
+  }));
   app.put(
     "/api/work/campaigns/:id/final-deadline",
     wrap(async (c) => {
@@ -1132,7 +1143,7 @@ export function registerWorkflow(
         if (previous && !(previous.status === "rejected" && previous.withdrawn_at))
           fail("이미 지원한 캠페인입니다.", 409);
         const quota = applicationQuota(db, u.id, p.tier);
-        if (quota.limit !== null && quota.used >= quota.limit)
+        if (!campaign.application_quota_exempt && quota.limit !== null && quota.used >= quota.limit)
           fail("동시 신청 한도에 도달했습니다. 기존 캠페인의 최종 SNS 링크를 제출한 뒤 추가 신청해 주세요.", 409);
         if (previous) {
           db.prepare(

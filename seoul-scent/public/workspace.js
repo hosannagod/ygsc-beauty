@@ -873,6 +873,8 @@
         '<div class="warning">English translation is temporarily unavailable for some content. The original is shown. Please try again later or ask the brand to add English content.</div>';
     if (role === "influencer") {
       const { profile } = await api("/profile");
+      if(c.application_quota_exempt && c.status==='recruiting' && c.recruit_due>Date.now())
+        root.innerHTML+=`<div class="notice">${t("이번 모집에 한해 동시 신청 한도와 관계없이 지원할 수 있습니다. 이 캠페인은 신청 한도에 포함되지 않습니다.")}</div>`;
       if (applications[0]?.withdrawn_at)
         root.innerHTML += `<div class="notice">${t("이 캠페인 지원을 취소했습니다. 모집 중이라면 다시 지원할 수 있습니다.")}</div>`;
       root.innerHTML += applications.length && !applications[0].withdrawn_at
@@ -910,7 +912,7 @@
                       </p>
                       <a class="primary" href="/profile">홍보 인증하기 →</a>
                     </section>`
-                  : profile.application_quota?.remaining === 0
+                  : profile.application_quota?.remaining === 0 && !c.application_quota_exempt
                     ? `<section class="panel"><h2>${t("동시 신청 한도에 도달했습니다")}</h2><p>${t("기존 캠페인의 최종 SNS 링크를 제출한 뒤 추가 신청해 주세요.")}</p><p>${profile.application_quota.used} / ${profile.application_quota.limit}</p><a class="text-link" href="/applications">${t("내 캠페인")} →</a></section>`
                   : html`<form class="panel" data-task="apply" data-id="${id}">
                       <h2>이 캠페인에 지원하기</h2>
