@@ -1426,17 +1426,18 @@ export function registerWorkflow(
       const a = applicationFor(db, id(c), admin);
       if (b.confirm_email?.toLowerCase() !== a.influencer_email.toLowerCase())
         fail("신청자 이메일을 확인해 주세요.", 409);
-      if (a.campaign_deleted_at || a.status !== "selected" || a.tracking_number)
+      if (a.campaign_deleted_at || a.status !== "selected" || a.tracking_number || a.draft_url || a.final_url || db.prepare("SELECT 1 FROM application_content_links WHERE application_id=?").get(a.id))
         fail("배송 전 선정 상태의 신청만 참여 취소할 수 있습니다.", 409);
+      const reason = b.reason === undefined ? "" : text(b.reason,"취소 사유",5,1000);
       db.transaction(() => {
         const now = Date.now();
         db.prepare("UPDATE applications SET status='rejected',participation_confirmed_at=0,withdrawn_at=?,updated_at=CURRENT_TIMESTAMP WHERE id=?")
           .run(now, a.id);
-        event(db, a, admin.id, "withdrawn", "선정자가 참여하지 않겠다고 알려 운영사가 참여 확인을 취소했습니다.");
+        event(db, a, admin.id, "withdrawn", reason || "선정자가 참여하지 않겠다고 알려 운영사가 참여 확인을 취소했습니다.");
         db.prepare("INSERT INTO admin_audit(actor_id,target_user_id,action,note,created_at) VALUES(?,?,?,?,?)")
-          .run(admin.id, a.influencer_id, "application_withdraw", `application:${a.id}`, now);
+          .run(admin.id, a.influencer_id, "application_withdraw", `application:${a.id};penalty:none${reason?`;reason:${reason}`:""}`, now);
       })();
-      return c.json({ success: true });
+      return c.json({ success: true, penalty_applied: false });
     }),
   );
   app.post(
