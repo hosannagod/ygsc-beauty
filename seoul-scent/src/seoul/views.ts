@@ -22,7 +22,7 @@ type RecruitingPreview = {
 export function page(
   kind: "login" | "register" | "forgot-password" | "reset-password" | "dashboard" | "forbidden",
   user?: User,
-  lang: Language = "ko",
+  lang: Language = "en",
   recruitingCampaigns: RecruitingPreview[] = [],
 ) {
   const { t, html } = translator(lang);

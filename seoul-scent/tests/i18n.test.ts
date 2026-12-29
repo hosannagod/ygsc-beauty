@@ -5,7 +5,9 @@ import { createApp } from "../src/seoul/app.js";
 import { openDb } from "../src/seoul/db.js";
 test("language selection translates literal UI while preserving campaign and user text", async () => {
   assert.equal(language("scent_language=en; session=abc"), "en");
-  assert.equal(language("other=scent_language=en"), "ko");
+  assert.equal(language("other=scent_language=ko"), "en");
+  assert.equal(language(), "en");
+  assert.equal(language("scent_language=ko"), "ko");
   const { t, html } = translator("en");
   assert.equal(t("초안 링크 제출"), "Submit draft link");
   assert.equal(t("미선정"), "Not selected");
@@ -31,26 +33,30 @@ test("language selection translates literal UI while preserving campaign and use
     assert.match(body, /Full name/);
     assert.match(body, /Create account/);
     assert.match(body, /language-select/);
-    const ko = await app.request("/register");
+    const defaultPage = await app.request("/register");
+    assert.match(await defaultPage.text(), /<html lang="en">/);
+    const ko = await app.request("/register", {headers:{Cookie:"scent_language=ko"}});
     assert.match(await ko.text(), /담당자명/);
   } finally {
     db.close();
   }
 });
 
-test('authenticated roles have separate default languages and remember manual overrides', async () => {
+test('all roles default to English and remember Korean or English overrides', async () => {
   const {createHash}=await import('node:crypto');
   const db=openDb(':memory:');
   try{
     const app=createApp(db);
-    for(const role of ['brand','influencer'] as const){
+    for(const role of ['admin','brand','influencer'] as const){
       const id=Number(db.prepare('INSERT INTO users(email,name,role,password_hash) VALUES(?,?,?,?)').run(role+'@test.com',role,role,'unused').lastInsertRowid);
       const token='language-test-'+role;
       db.prepare('INSERT INTO sessions(token_hash,user_id,expires_at) VALUES(?,?,?)').run(createHash('sha256').update(token).digest('hex'),id,Date.now()+60000);
-      const defaultLang=role==='brand'?'ko':'en';
-      const other=defaultLang==='ko'?'en':'ko';
+      const defaultLang='en';
+      const other='ko';
       const read=async(extra='')=>(await (await app.request('/dashboard/'+role,{headers:{Cookie:`seoul_session=${token}; ${extra}`}})).text());
-      assert.match(await read('scent_language='+other),new RegExp(`<html lang="${defaultLang}">`));
+      assert.match(await read(),new RegExp(`<html lang="${defaultLang}">`));
+      assert.match(await read('scent_language=ko'),/<html lang="ko">/);
+      assert.match(await read(`scent_language=ko; scent_language_${role}=en`),/<html lang="en">/);
       assert.match(await read(`scent_language_${role}=${other}`),new RegExp(`<html lang="${other}">`));
       assert.match(await read(`scent_language_${role}=${other}`),/language-select/);
     }

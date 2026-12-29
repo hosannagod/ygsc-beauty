@@ -9,7 +9,7 @@ const escape = (value: string) =>
         x
       ]!,
   );
-export function workspacePage(user: User, lang: Language = "ko") {
+export function workspacePage(user: User, lang: Language = "en") {
   const { t, html } = translator(lang);
   const labels = {
     admin: t("운영사"),

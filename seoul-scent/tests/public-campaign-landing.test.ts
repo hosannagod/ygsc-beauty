@@ -16,11 +16,14 @@ test("public campaigns lead to the selected campaign after authentication", asyn
     const homeHtml = await home.text();
     assert.equal(home.status, 200);
     assert.match(homeHtml, /Public campaign/);
-    assert.match(homeHtml, /라이브커머스 크리에이터\(호스트\) 모집/);
+    assert.match(homeHtml, /Live Commerce Creator \/ Host Open Call/);
     assert.match(homeHtml, /href="\/live\/apply"/);
     assert.match(homeHtml, new RegExp(`href="/continue/${campaign}"`));
     assert.match(homeHtml, /id="language-select"/);
-    assert.match(homeHtml, /<option value="ko" selected>/);
+    assert.match(homeHtml, /<option value="en" selected>/);
+    const koreanHome=await (await app.request("/",{headers:{Cookie:"scent_language=ko"}})).text();
+    assert.match(koreanHome, /<html lang="ko">/);
+    assert.match(koreanHome, /라이브커머스 크리에이터\(호스트\) 모집/);
     assert.doesNotMatch(homeHtml, /Hidden draft/);
     const publicList = await app.request("/campaigns");
     assert.equal(publicList.status, 200);

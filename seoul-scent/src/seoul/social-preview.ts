@@ -1,7 +1,7 @@
 import type { Language } from "./i18n.js";
 
 // Public site branding only: never include account or campaign details here.
-export function socialPreview(lang: Language = "ko") {
+export function socialPreview(lang: Language = "en") {
   const origin = "https://seoul-scent.onrender.com";
   const title = "Seoul Scent | K-Beauty. Global Creators.";
   const description = lang === "en"

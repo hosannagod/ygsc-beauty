@@ -9,9 +9,10 @@ const pattern = new RegExp(
 export function language(cookie = "", role?: "admin" | "brand" | "influencer"): Language {
   if (role) {
     const preference = new RegExp(`(?:^|;\\s*)scent_language_${role}=(ko|en)(?:;|$)`).exec(cookie);
-    return preference ? preference[1] as Language : role === "influencer" ? "en" : "ko";
+    if (preference) return preference[1] as Language;
   }
-  return /(?:^|;\s*)scent_language=en(?:;|$)/.test(cookie) ? "en" : "ko";
+  const preference = /(?:^|;\s*)scent_language=(ko|en)(?:;|$)/.exec(cookie);
+  return preference ? preference[1] as Language : "en";
 }
 export function translator(lang: Language) {
   const t = (value: string) =>
