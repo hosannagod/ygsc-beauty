@@ -173,6 +173,7 @@ test("promotion review authorizes Bronze without campaign/certificate credit; pr
       (
         await req("admin", `/admin/onboarding/${first}/review`, "POST", {
           decision: "rejected",
+          feedback: "x",
         })
       ).status,
       400,

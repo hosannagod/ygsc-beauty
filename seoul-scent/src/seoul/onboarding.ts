@@ -11,6 +11,8 @@ import {
 } from "./workflow.js";
 import { parseCampaignImages } from "./campaign-images.js";
 export const promotionLink = "https://bit.ly/4syXxyv";
+export const defaultRejectionFeedback = `Please share the official Seoul Scent promotional image and the required link together in your social media story or post. Then resubmit the post link or a screenshot showing both the image and the link for review.\n\nRequired link: ${promotionLink}`;
+
 export function campaignEligible(p: any) {
   return p.completed_count > 0 || p.onboarding_approved === 1 || p.campaign_access_granted === 1;
 }
@@ -154,6 +156,7 @@ export function registerOnboarding(
     guard(
       (c) =>
         c.json({
+          default_rejection_feedback: defaultRejectionFeedback,
           submissions: db
             .prepare(
               `SELECT s.id,s.user_id,s.url,s.status,s.feedback,s.created_at,s.reviewed_at,s.image IS NOT NULL AS has_image,u.name,u.email FROM onboarding_submissions s JOIN users u ON u.id=s.user_id WHERE s.id=(SELECT MAX(x.id) FROM onboarding_submissions x WHERE x.user_id=s.user_id) ORDER BY CASE WHEN s.status='pending' THEN 0 ELSE 1 END,s.id DESC`,
@@ -174,7 +177,7 @@ export function registerOnboarding(
       if (!["approved", "rejected"].includes(b.decision))
         fail("승인 또는 반려를 선택해 주세요.");
       const feedback = text(
-          b.feedback || "",
+          b.decision === "rejected" && !(typeof b.feedback === "string" ? b.feedback.trim() : b.feedback) ? defaultRejectionFeedback : b.feedback || "",
           "피드백",
           b.decision === "rejected" ? 2 : 0,
           2000,
@@ -207,7 +210,7 @@ export function registerOnboarding(
           row.user_id,
           b.decision === "approved"
             ? "홍보 인증이 승인되었습니다. 브론즈 등급으로 캠페인에 지원할 수 있습니다."
-            : "홍보 인증이 반려되었습니다. 피드백을 확인하고 다시 제출해 주세요.",
+            : `Your promotional verification was not approved. Please review the feedback and resubmit.\n\n${feedback}`,
           "/profile",
         );
       })();
