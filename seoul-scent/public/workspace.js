@@ -1754,6 +1754,8 @@
       );
   }
   let managedUsers = [];
+  let usersListExpanded = true;
+  try { usersListExpanded = localStorage.getItem("seoul-admin-user-list") !== "collapsed"; } catch {}
   let refreshUsers = async () => {};
   async function users() {
     const [{ users }, onboarding] = await Promise.all([
@@ -1775,7 +1777,7 @@
       ) +
       `<section class="kpi-grid" id="user-stats">${stats()}</section>` +
       `<div class="button-row"><a class="secondary" href="#user-results">${t("인플루언서 목록")}</a><a class="secondary" href="#promotion-admin">${t("홍보 인증 관리")}</a><a class="secondary" href="#admin-imports">${t("회원·이력 엑셀 등록")}</a><a class="secondary" href="/api/work/admin/influencers.xlsx">${t("전체 명단 XLSX 다운로드")}</a><a class="secondary" href="/api/work/admin/brand-introduction.pdf">${t("브랜드 소개서 PDF")}</a><a class="secondary" href="/api/work/admin/brand-introduction.pptx">${t("브랜드 소개서 PPT")}</a><a class="secondary" href="/api/work/admin/reports/content-followers.xlsx">${t("콘텐츠 링크·팔로워 XLSX")}</a></div>` +
-      `<div class="toolbar"><input id="user-search" aria-label="${t("인플루언서 검색")}" placeholder="${t("이름·이메일·연락처·국적 검색")}"><select id="user-role" aria-label="${t("계정 유형")} "><option value="influencer">${t("전체 인플루언서")}</option><option value="brand">${t("브랜드")}</option><option value="admin">${t("운영사")}</option><option value="all">${t("전체 계정")}</option></select><select id="user-grade" aria-label="${t("등급 필터")}"><option value="all">${t("전체 등급")}</option>${["basic", "bronze", "silver", "gold", "platinum"].map((value, i) => `<option value="${value}">${[t("일반"), t("브론즈"), t("실버"), t("골드"), t("플래티넘")][i]}</option>`).join("")}</select><select id="user-status" aria-label="${t("상태 필터")}"><option value="all">${t("전체 상태")}</option><option value="pending">${t("홍보 인증 검토 대기")}</option><option value="restricted">${t("지원 제한 중")}</option></select></div><div class="section-heading"><p id="user-count" class="muted" aria-live="polite"></p><button class="secondary" data-toggle-users aria-expanded="true" aria-controls="user-results">${t("목록 접기")}</button></div><div class="panel table-wrap" id="user-results"></div>`;
+      `<div class="toolbar"><input id="user-search" aria-label="${t("인플루언서 검색")}" placeholder="${t("이름·이메일·연락처·국적 검색")}"><select id="user-role" aria-label="${t("계정 유형")} "><option value="influencer">${t("전체 인플루언서")}</option><option value="brand">${t("브랜드")}</option><option value="admin">${t("운영사")}</option><option value="all">${t("전체 계정")}</option></select><select id="user-grade" aria-label="${t("등급 필터")}"><option value="all">${t("전체 등급")}</option>${["basic", "bronze", "silver", "gold", "platinum"].map((value, i) => `<option value="${value}">${[t("일반"), t("브론즈"), t("실버"), t("골드"), t("플래티넘")][i]}</option>`).join("")}</select><select id="user-status" aria-label="${t("상태 필터")}"><option value="all">${t("전체 상태")}</option><option value="pending">${t("홍보 인증 검토 대기")}</option><option value="restricted">${t("지원 제한 중")}</option></select></div><div class="section-heading"><p id="user-count" class="muted" aria-live="polite"></p><button class="secondary" data-toggle-users aria-expanded="${usersListExpanded}" aria-controls="user-results">${t(usersListExpanded ? "목록 접기" : "목록 펼치기")}</button></div><div class="panel table-wrap" id="user-results" ${usersListExpanded ? "" : "hidden"}></div>`;
     const render = () => {
       document.querySelector("#user-stats").innerHTML = stats();
       const q = document
@@ -2328,9 +2330,11 @@
       }
       if (button.hasAttribute("data-toggle-users")) {
         const list = document.querySelector("#user-results");
-        list.hidden = !list.hidden;
-        button.setAttribute("aria-expanded", String(!list.hidden));
-        button.textContent = t(list.hidden ? "목록 펼치기" : "목록 접기");
+        usersListExpanded = !usersListExpanded;
+        try { localStorage.setItem("seoul-admin-user-list", usersListExpanded ? "expanded" : "collapsed"); } catch {}
+        list.hidden = !usersListExpanded;
+        button.setAttribute("aria-expanded", String(usersListExpanded));
+        button.textContent = t(usersListExpanded ? "목록 접기" : "목록 펼치기");
         return;
       }
       if (button.hasAttribute("data-close-influencer")) {
